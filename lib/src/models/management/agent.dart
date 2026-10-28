@@ -53,6 +53,9 @@ class AgentOwner {
 ///
 /// A record read from a list carries only the basic fields (id, name, type, OU, client id,
 /// description); read it by id for the rest.
+///
+/// The server has no top-level agent name: [name] is read from the `display` value or the `name`
+/// attribute, which the agent type's schema defines.
 class Agent {
   final String id;
 
@@ -164,10 +167,8 @@ class AgentType {
       );
 }
 
-/// Payload for registering an [Agent].
+/// Payload for registering an [Agent]. The agent's name goes in [attributes] as `name`.
 class CreateAgentRequest {
-  final String name;
-
   /// The organization unit the agent belongs to. Required unless [projectId] is given.
   final String? ouId;
 
@@ -186,7 +187,6 @@ class CreateAgentRequest {
   final List<Map<String, dynamic>>? inboundAuthConfig;
 
   const CreateAgentRequest({
-    required this.name,
     this.ouId,
     this.projectId,
     required this.type,
@@ -199,7 +199,6 @@ class CreateAgentRequest {
   });
 
   Map<String, dynamic> toJson() => {
-        'name': name,
         if (ouId != null) 'ouId': ouId,
         if (projectId != null) 'projectId': projectId,
         'type': type,
@@ -212,9 +211,9 @@ class CreateAgentRequest {
       };
 }
 
-/// Payload for updating an [Agent]. Only the fields that are set are sent.
+/// Payload for updating an [Agent]. Only the fields that are set are sent. The agent's name goes
+/// in [attributes] as `name`.
 class UpdateAgentRequest {
-  final String? name;
   final String? ouId;
   final String? type;
   final String? description;
@@ -233,7 +232,6 @@ class UpdateAgentRequest {
   final bool? delegated;
 
   const UpdateAgentRequest({
-    this.name,
     this.ouId,
     this.type,
     this.description,
@@ -250,7 +248,6 @@ class UpdateAgentRequest {
   });
 
   Map<String, dynamic> toJson() => {
-        if (name != null) 'name': name,
         if (ouId != null) 'ouId': ouId,
         if (type != null) 'type': type,
         if (description != null) 'description': description,
