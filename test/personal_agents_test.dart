@@ -208,7 +208,7 @@ void main() {
 
     test('sends the owner as an object', () {
       const request = CreateAgentRequest(
-        name: 'Spending',
+        attributes: {'name': 'Spending'},
         ouId: 'ou-1',
         type: 'assistant',
         owner: AgentOwner(id: 'usr-1'),

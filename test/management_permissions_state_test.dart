@@ -148,6 +148,18 @@ void main() {
     });
   });
 
+  group('Agent.name', () {
+    test('prefers display, then the name attribute, then id', () {
+      const base = {'id': 'a1', 'ouId': 'ou1', 'type': 'bot'};
+      expect(Agent.fromJson({...base, 'display': 'Shown', 'attributes': {'name': 'Bot'}}).name, 'Shown');
+      expect(Agent.fromJson({...base, 'attributes': {'name': 'Bot'}}).name, 'Bot');
+      expect(Agent.fromJson({...base, 'display': '', 'attributes': {'name': 'Bot'}}).name, 'Bot');
+      expect(Agent.fromJson({...base, 'attributes': {'name': ''}}).name, 'a1');
+      expect(Agent.fromJson({...base, 'attributes': {'name': 42}}).name, 'a1');
+      expect(Agent.fromJson(base).name, 'a1');
+    });
+  });
+
   group('ManagementResources', () {
     test('a mutation reloads the queries it invalidates, and only those', () async {
       var userLoads = 0;
