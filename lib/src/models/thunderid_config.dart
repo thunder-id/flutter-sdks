@@ -22,8 +22,9 @@ class ThunderIDConfig {
   /// request is sent. With neither set, `initialize` fails the same way.
   ///
   /// When sign-in runs on a backend ([EndpointsConfig.backend]), the SDK never talks to the
-  /// ThunderID server, and this is instead the base URL of the app's API: requests under it are
-  /// sent through the backend's proxy. It is required there.
+  /// ThunderID server, and this is instead the backend's base URL, which must use HTTPS. Backend
+  /// endpoints given as paths resolve against it, and the app's API is reached through the
+  /// backend's proxy ([BackendEndpoints.proxy]). It is required there.
   final String? baseUrl;
   final String? clientId;
 
