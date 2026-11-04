@@ -4,7 +4,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:thunderid_flutter/src/widgets/admin/internal/user_attribute_verification_parts.dart';
+import 'package:thunderid_flutter/src/components/management/internal/user_attribute_verification_parts.dart';
 import 'package:thunderid_flutter/thunderid_flutter.dart';
 
 const _baseUrl = 'https://localhost:8090';
