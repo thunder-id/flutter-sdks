@@ -3,8 +3,8 @@
 
 import 'package:flutter/foundation.dart';
 
-import '../management/flow_variables.dart';
-import '../management/management_transport.dart';
+import '../api/management/flow_variables.dart';
+import '../api/management/management_transport.dart';
 import '../models/management/connection.dart';
 import '../models/management/flow_definition.dart';
 import '../models/management/flow_variable.dart';

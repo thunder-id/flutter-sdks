@@ -6,8 +6,8 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:thunderid_flutter/src/management/administration_flows.dart';
-import 'package:thunderid_flutter/src/management/management_transport.dart';
+import 'package:thunderid_flutter/src/api/management/administration_flows.dart';
+import 'package:thunderid_flutter/src/api/management/management_transport.dart';
 import 'package:thunderid_flutter/src/models/backend.dart';
 import 'package:thunderid_flutter/src/models/flow_models.dart';
 import 'package:thunderid_flutter/src/models/http_request.dart';
