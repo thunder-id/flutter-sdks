@@ -67,11 +67,15 @@ abstract class AdminConnectedState<W extends StatefulWidget> extends State<W> {
     super.didChangeDependencies();
     final thunder = ThunderIDProvider.of(context);
     _thunder = thunder;
-    if (_resources == null && thunder.initialized) {
-      final resources = thunder.managementResources;
-      _resources = resources;
-      bind(resources);
-    }
+    if (!thunder.initialized) return;
+    final resources = thunder.managementResources;
+    if (identical(resources, _resources)) return;
+    // First bind, or the session moved to another organization unit and the provider started its
+    // management state over: what was bound belongs to the previous unit, so it is dropped,
+    // in-flight reads included, and everything loads again.
+    _releaseAll();
+    _resources = resources;
+    bind(resources);
   }
 
   @override
