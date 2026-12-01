@@ -90,6 +90,8 @@ class ClientTelemetry {
             final headers = {'Content-Type': 'application/json'};
             final token = await _token(config.token, endpoint, base, backend, accessToken);
             if (expired) return;
+            // Consent can be withdrawn while the app's token is read: the request then does not start.
+            if (!_consented(config)) throw const TelemetrySendNotStarted();
             if (token != null) headers['Authorization'] = 'Bearer $token';
             await transport('POST', endpoint, headers, body);
           } finally {
@@ -107,6 +109,14 @@ class ClientTelemetry {
     );
     client = ClientTelemetry._(telemetry, config, currentUser, store, base);
     return client;
+  }
+
+  static bool _consented(TelemetryConfig config) {
+    try {
+      return config.consent == null || config.consent!();
+    } catch (_) {
+      return false;
+    }
   }
 
   /// The token the endpoint gets: a configured token only; none when disabled or when sign-in runs

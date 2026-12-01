@@ -14,8 +14,15 @@ typedef TelemetryIdentity = ({String? userId, String? organizationId});
 /// Reads who the current user and organization are.
 typedef TelemetryIdentityReader = Future<TelemetryIdentity> Function();
 
-/// Sends one encoded request body. A failure is dropped.
+/// Sends one encoded request body. A failure is dropped, except [TelemetrySendNotStarted], whose
+/// events wait again.
 typedef TelemetrySender = Future<void> Function(String body);
+
+/// Thrown by a [TelemetrySender] that did not start its request, such as when consent was withdrawn
+/// while the endpoint's token was read. Its events wait again, like those of a body not sent yet.
+class TelemetrySendNotStarted implements Exception {
+  const TelemetrySendNotStarted();
+}
 
 /// The auth events the SDK reports.
 enum TelemetryAuthAction {
@@ -375,6 +382,10 @@ class Telemetry {
       }
       try {
         await _send(bodies[index]);
+      } on TelemetrySendNotStarted {
+        // Its request never started, such as when consent was withdrawn while the token was read.
+        _retain(batch.sublist(index));
+        return;
       } catch (_) {
         // A failure is dropped: telemetry never affects the app.
       }

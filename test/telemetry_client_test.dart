@@ -272,9 +272,10 @@ void main() {
       Duration? identityTimeout,
       Future<String> Function()? accessToken,
       Duration? sendTimeout,
+      bool Function()? consent,
     }) =>
         ClientTelemetry.create(
-          const TelemetryConfig(endpoint: '$_base/telemetry', format: TelemetryFormat.json),
+          TelemetryConfig(endpoint: '$_base/telemetry', format: TelemetryFormat.json, consent: consent),
           baseUrl: _base,
           backend: false,
           allowLoopback: false,
@@ -324,6 +325,29 @@ void main() {
       token.complete('late-token');
       await Future<void>.delayed(const Duration(milliseconds: 10));
       expect(sent, isEmpty);
+    });
+
+    test('starts no request when consent is withdrawn while the token is read, keeping the events', () async {
+      var allowed = true;
+      var withdrawOnRead = true;
+      final telemetry = create(
+        currentUser: () async => null,
+        store: {},
+        consent: () => allowed,
+        accessToken: () async {
+          if (withdrawOnRead) allowed = false;
+          return 'app-token';
+        },
+      );
+      telemetry.telemetry.track('item.a');
+      await telemetry.telemetry.flush();
+      expect(sent, isEmpty);
+
+      // The event waited, and goes out once consent is given again.
+      withdrawOnRead = false;
+      allowed = true;
+      await telemetry.telemetry.flush();
+      expect(sent.single.names, ['item.a']);
     });
 
     test('sends when the token arrives within the send time limit', () async {

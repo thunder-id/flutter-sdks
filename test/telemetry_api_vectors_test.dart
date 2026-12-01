@@ -35,7 +35,7 @@ void main() {
   test('names every shared API vector as the other SDKs do', () async {
     final failures = <String>[];
     for (final vector in cases) {
-      final sent = <Map<String, Object?>>[];
+      final bodies = <String>[];
       final telemetry = Telemetry(
         TelemetryConfig(
           endpoint: 'https://t.example.com',
@@ -44,7 +44,7 @@ void main() {
         ),
         apiBases: [apiBase],
         identity: () async => (userId: null, organizationId: null),
-        send: (body) async => sent.addAll((jsonDecode(body) as List).cast<Map<String, Object?>>()),
+        send: (body) async => bodies.add(body),
       );
       final outcome = (vector['outcome']! as Map).cast<String, Object?>();
       final body = vector['body'];
@@ -60,6 +60,13 @@ void main() {
       await telemetry.flush();
       final expected = vector['expect'] as Map?;
       final label = '${vector['config']} ${vector['method']} ${vector['path']}';
+      // Every body must be an event array, and a vector with no event sends no body at all.
+      final malformed = bodies.where((body) => _events(body) == null).toList();
+      if (malformed.isNotEmpty || (expected == null && bodies.isNotEmpty)) {
+        failures.add('$label: unexpected body sent: $bodies');
+        continue;
+      }
+      final sent = bodies.expand((body) => _events(body)!).toList();
       // A vector names one event or none, so any other count is a failure before the payload.
       final count = expected == null ? 0 : 1;
       if (sent.length != count) {
@@ -90,4 +97,15 @@ Object? _sorted(Object? value) {
   }
   if (value is List) return value.map(_sorted).toList();
   return value;
+}
+
+/// The events of a body, or `null` when it is not a JSON array of event objects.
+List<Map<String, Object?>>? _events(String body) {
+  try {
+    final decoded = jsonDecode(body);
+    if (decoded is! List || decoded.any((event) => event is! Map)) return null;
+    return decoded.map((event) => (event as Map).cast<String, Object?>()).toList();
+  } on FormatException {
+    return null;
+  }
 }
