@@ -54,7 +54,14 @@ client.track('application.template-pick', {'type': 'spa'});
 ```
 
 `format: TelemetryFormat.mapping` with a `TelemetryMapping` template reshapes events for an API
-that does not take OpenTelemetry.
+that does not take OpenTelemetry. A template expression can fall back to a fixed text when it reads
+nothing, as in `{{attributes.page | default: /}}`.
+
+Every event carries the route pattern of the screen the user was on when it happened (`page.route`
+in OpenTelemetry), unset before the first screen and on a screen `pages.exclude` hides. Words that
+end in `s` but are not plurals, such as `cors` or `sms`, go in `singularWords` so they are never
+read as a collection: with `singularWords: ['cors']`, `PUT /server-config/cors` is
+`server-config.update` rather than `cor.update`.
 
 ## Playground
 

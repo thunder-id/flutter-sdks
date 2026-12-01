@@ -39,6 +39,14 @@ void main() {
       expect(TelemetryNames.pageName('/'), 'app.home-view');
     });
 
+    test('names a collection right below another as a view of the first', () {
+      expect(TelemetryNames.pageName('/applications/types'), 'application.types-view');
+      expect(TelemetryNames.pageName('/organizations/:org/applications/types'), 'application.types-view');
+      // An id between them still makes the lower one a collection of its own.
+      expect(TelemetryNames.pageName('/projects/:project/applications'), 'application.list-view');
+      expect(TelemetryNames.pageName('/applications/:id/settings'), 'setting.list-view');
+    });
+
     test('reads plurals by English spelling, with no list of words', () {
       expect(TelemetryNames.singular('applications'), 'application');
       expect(TelemetryNames.singular('policies'), 'policy');
@@ -47,6 +55,18 @@ void main() {
       expect(TelemetryNames.isCollection('access'), isFalse);
       expect(TelemetryNames.isCollection('status'), isFalse);
       expect(TelemetryNames.isCollection('settings'), isTrue);
+    });
+
+    test('keeps configured singular words as they are', () {
+      const words = {'cors', 'sms'};
+      expect(TelemetryNames.singular('cors'), 'cor');
+      expect(TelemetryNames.singular('cors', words), 'cors');
+      // A route spelled in another case still matches, and keeps its own spelling.
+      expect(TelemetryNames.singular('Cors', words), 'Cors');
+      expect(TelemetryNames.pageName('/server-config/Cors', words), 'server-config.Cors-view');
+      expect(TelemetryNames.isCollection('sms', words), isFalse);
+      expect(TelemetryNames.pageName('/settings/sms', words), 'setting.sms-view');
+      expect(TelemetryNames.pageName('/applications', words), 'application.list-view');
     });
 
     test('keeps only plain words in a link path', () {
@@ -397,6 +417,40 @@ void main() {
       ]);
     });
 
+    test('fills an expression that reads nothing from its default, which may hold a colon', () {
+      const encoder = TelemetryEncoder(
+        TelemetryFormat.mapping,
+        TelemetryMapping(
+          template: {
+            'page': 'https://app.example.com{{attributes.page | default: /}}',
+            'route': '{{attributes.route | default: https://app.example.com/}}',
+          },
+        ),
+      );
+      expect(encoder.map(event), {'page': 'https://app.example.com/', 'route': '/applications'});
+      const other = TelemetryEvent(
+        id: 'e2',
+        name: 'acme.group.detail-view',
+        kind: TelemetryEventKind.page,
+        timestamp: '2026-01-02T03:04:05.000Z',
+        page: '/groups/:id',
+      );
+      expect(encoder.map(other), {'page': 'https://app.example.com/groups/:id', 'route': 'https://app.example.com/'});
+    });
+
+    test('sends the page as page.route in OpenTelemetry', () {
+      const withPage = TelemetryEvent(
+        id: 'e1',
+        name: 'acme.application.create',
+        kind: TelemetryEventKind.api,
+        timestamp: '2026-01-02T03:04:05.000Z',
+        route: '/applications',
+        page: '/applications/:id',
+      );
+      final body = const TelemetryEncoder(TelemetryFormat.otlp).encode([withPage]).single;
+      expect(body, contains('{"key":"page.route","value":{"stringValue":"/applications/:id"}}'));
+    });
+
     test('sends each event on its own when the mapping asks, and nothing for no events', () {
       const encoder = TelemetryEncoder(
         TelemetryFormat.mapping,
@@ -450,6 +504,57 @@ void main() {
       expect((events[0]['attributes']! as Map)['user'], {'id': _user});
       expect((events[0]['attributes']! as Map)['organization'], {'id': _org});
       expect(events[0]['context'], {'platform': 'Acme'});
+    });
+
+    test('reads configured singular words as one thing, in page names and API events', () async {
+      final api = Uri.parse('https://api.example.com/server-config/cors');
+      final plain = _build(const TelemetryConfig(endpoint: 'https://t.example.com', format: TelemetryFormat.json));
+      plain.telemetry
+        ..page('/server-config/cors')
+        ..api('PUT', api, '{}', ok: true);
+      await plain.telemetry.flush();
+      expect(_names(plain.sent.single), ['cor.list-view', 'cor.update']);
+
+      final built = _build(
+        const TelemetryConfig(endpoint: 'https://t.example.com', format: TelemetryFormat.json, singularWords: ['CORS']),
+      );
+      built.telemetry
+        ..page('/server-config/cors')
+        ..api('PUT', api, '{}', ok: true);
+      await built.telemetry.flush();
+      expect(_names(built.sent.single), ['server-config.cors-view', 'server-config.update']);
+    });
+
+    test('adds the page the user is on to every event, and none for an excluded page', () async {
+      final built = _build(
+        const TelemetryConfig(
+          endpoint: 'https://t.example.com',
+          format: TelemetryFormat.json,
+          pages: TelemetryKindConfig(exclude: ['/secret/**']),
+        ),
+      );
+      built.telemetry
+        ..auth(TelemetryAuthAction.signIn)
+        ..page('/applications/:id')
+        ..api('POST', Uri.parse('https://api.example.com/groups'), '{}', ok: true)
+        ..link(Uri.parse('https://docs.example.com/guides'))
+        ..auth(TelemetryAuthAction.signOut)
+        ..page('/secret/:token')
+        ..track('report.download');
+      await built.telemetry.flush();
+      expect(
+        [
+          for (final event in built.sent.single) [event['name'], (event['attributes']! as Map)['page']],
+        ],
+        [
+          ['auth.sign-in', null],
+          ['application.detail-view', '/applications/:id'],
+          ['group.create', '/applications/:id'],
+          ['link.open', '/applications/:id'],
+          ['auth.sign-out', '/applications/:id'],
+          ['report.download', null],
+        ],
+      );
     });
 
     test('leaves out excluded and disabled kinds, and renames', () async {
