@@ -1,3 +1,12 @@
+## 1.10.0
+
+### 🚀 Features
+* Add opt-in usage telemetry by @bhagyasakalanka in https://github.com/thunder-id/flutter-sdks/pull/76
+### ✨ Improvements
+* Name nested collection pages, add singular words, the event page and a default filter by @bhagyasakalanka in https://github.com/thunder-id/flutter-sdks/pull/84
+
+**Full Changelog**: https://github.com/thunder-id/flutter-sdks/compare/v1.9.1...v1.10.0
+
 ## 1.9.1
 
 ### 🐛 Bug Fixes
