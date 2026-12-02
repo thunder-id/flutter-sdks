@@ -42,10 +42,15 @@ abstract final class TelemetryNames {
   static bool matchesAny(String value, List<String> patterns) => patterns.any((pattern) => matches(value, pattern));
 
   /// The singular of a collection's path segment: `applications` is `application`, `policies` is
-  /// `policy`, and a word that is not a collection stays as it is.
-  static String singular(String segment) {
-    // A word ending in `-ss` (`access`) or `-us` (`status`) is not a plural.
-    if (segment.endsWith('ss') || segment.endsWith('us')) return segment;
+  /// `policy`, and a word that is not a collection stays as it is. [singularWords] are words that end
+  /// in `s` but are not plurals, such as `cors`, from configuration, in lower case; [segment] matches
+  /// them in any case and keeps its own spelling.
+  static String singular(String segment, [Set<String> singularWords = const {}]) {
+    // A word ending in `-ss` (`access`) or `-us` (`status`), or one configured as singular, is not a
+    // plural.
+    if (segment.endsWith('ss') || segment.endsWith('us') || singularWords.contains(segment.toLowerCase())) {
+      return segment;
+    }
     if (segment.endsWith('ies')) return '${segment.substring(0, segment.length - 3)}y';
     if (segment.endsWith('sses') || segment.endsWith('xes')) return segment.substring(0, segment.length - 2);
     if (segment.endsWith('s')) return segment.substring(0, segment.length - 1);
@@ -74,7 +79,8 @@ abstract final class TelemetryNames {
       };
 
   /// Whether a path segment names a collection: a plural word.
-  static bool isCollection(String segment) => singular(segment) != segment;
+  static bool isCollection(String segment, [Set<String> singularWords = const {}]) =>
+      singular(segment, singularWords) != segment;
 
   /// Whether a route segment is a parameter, such as `:id` or `{id}`.
   static bool isParameter(String segment) =>
@@ -83,19 +89,30 @@ abstract final class TelemetryNames {
   /// The name of a screen from its route pattern, before the prefix: `/applications` is
   /// `application.list-view`, `/applications/:id` is `application.detail-view`,
   /// `/applications/create` is `application.create-view`, and `/` is `app.home-view`.
-  static String pageName(String pattern) {
+  /// `/applications/types`, a collection right below another with no id between them, is a view of
+  /// the first: `application.types-view`. [singularWords] are words that end in `s` but are not
+  /// plurals, from configuration.
+  static String pageName(String pattern, [Set<String> singularWords = const {}]) {
     final segments = pattern.split('/').where((segment) => segment.isNotEmpty).toList();
     if (segments.isEmpty) return 'app.home-view';
     String owner(int before) {
       for (var index = before; index >= 0; index--) {
-        if (!isParameter(segments[index])) return singular(segments[index]);
+        if (!isParameter(segments[index])) return singular(segments[index], singularWords);
       }
       return 'app';
     }
 
     final last = segments.last;
     if (isParameter(last)) return '${owner(segments.length - 2)}.detail-view';
-    if (isCollection(last)) return '${singular(last)}.list-view';
+    if (isCollection(last, singularWords)) {
+      final before = segments.length > 1 ? segments[segments.length - 2] : null;
+      // A collection right below another, with no id between them, belongs to it: `/applications/types`
+      // is the applications' types page, not a list of types of its own.
+      if (before != null && !isParameter(before) && isCollection(before, singularWords)) {
+        return '${singular(before, singularWords)}.$last-view';
+      }
+      return '${singular(last, singularWords)}.list-view';
+    }
     return '${owner(segments.length - 2)}.$last-view';
   }
 }
@@ -158,22 +175,27 @@ class TelemetryApiRules {
   final Set<String> _kinds;
   final Set<String> _addressWords;
   final Set<String> _actions;
+  final Set<String> _singularWords;
 
   /// [kinds] are the top-level collections whose next word is a kind, such as `connections` in
   /// `/connections/google`. [addressWords] are words after a collection that start an address,
   /// such as `tree` in `/organization-units/tree/a/b`. [actions] are words that end a POST to a
   /// sub-collection as an action on the parent, besides the change words, such as `suspend`.
+  /// [singularWords] are words that end in `s` but are not plurals, such as `cors`, so never a
+  /// collection.
   TelemetryApiRules(
     List<String> bases, {
     TelemetryParentActions parentActions = const {},
     List<String> kinds = const [],
     List<String> addressWords = const [],
     List<String> actions = const [],
+    List<String> singularWords = const [],
   })  : _bases = bases.map(Uri.tryParse).whereType<Uri>().where((uri) => uri.hasScheme).toList(),
         _parentActions = parentActions,
         _kinds = {for (final word in kinds) word.toLowerCase()},
         _addressWords = {for (final word in addressWords) word.toLowerCase()},
-        _actions = {for (final word in actions) word.toLowerCase()};
+        _actions = {for (final word in actions) word.toLowerCase()},
+        _singularWords = {for (final word in singularWords) word.toLowerCase()};
 
   /// Whether [code] is a well-formed error code, such as `APP-1023`.
   static bool isErrorCode(String code) => _errorCode.hasMatch(code);
@@ -267,7 +289,7 @@ class TelemetryApiRules {
     String? parent;
     for (;;) {
       final collection = path[index].toLowerCase();
-      final type = TelemetryNames.singular(collection);
+      final type = TelemetryNames.singular(collection, _singularWords);
       route.add(collection);
       index++;
       final data = <String, String>{if (parent != null) 'parent_type': parent};
@@ -399,11 +421,11 @@ class TelemetryApiRules {
       _word.hasMatch(segment) && _changeWords.contains(segment.toLowerCase().split('-').first);
 
   /// Whether a segment names a collection, such as `applications`, and is not an action.
-  static bool _isCollection(String segment) =>
+  bool _isCollection(String segment) =>
       segment.length > 2 &&
       _word.hasMatch(segment) &&
       !_isChangeWord(segment) &&
-      TelemetryNames.isCollection(segment.toLowerCase());
+      TelemetryNames.isCollection(segment.toLowerCase(), _singularWords);
 
   /// The path segments of a URL below the longest watched base it falls under, or `null`.
   List<String>? _pathBelowBase(Uri url) {

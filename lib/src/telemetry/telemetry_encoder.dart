@@ -61,6 +61,7 @@ class TelemetryEncoder {
                       'event.kind': event.kind.name,
                       'event.name': event.name,
                       'organization.id': event.organizationId,
+                      'page.route': event.page,
                       'url.template': event.route,
                       'user.id': event.userId,
                       'os.name': event.os?.name,
@@ -132,10 +133,13 @@ class TelemetryEncoder {
   }
 
   /// `uuid`: the value when it is a UUID, lower-cased; `lookup: <table>`: the value's entry in
-  /// one of the mapping's tables; `date`: an ISO 8601 time as milliseconds since the epoch.
+  /// one of the mapping's tables; `date`: an ISO 8601 time as milliseconds since the epoch;
+  /// `default: <text>`: the value, or the text when the value reads nothing, as in
+  /// `{{attributes.page | default: /}}`.
   Object? _filter(String filter, Object? value) {
     final separator = filter.indexOf(':');
     final name = (separator < 0 ? filter : filter.substring(0, separator)).trim();
+    // Everything after the first `:`, so an argument may hold one, as a URL does.
     final argument = separator < 0 ? '' : filter.substring(separator + 1).trim();
     switch (name) {
       case 'uuid':
@@ -144,6 +148,8 @@ class TelemetryEncoder {
         return value is String ? (mapping?.tables[argument]?[value]) : null;
       case 'date':
         return value is String ? DateTime.tryParse(value)?.millisecondsSinceEpoch : null;
+      case 'default':
+        return value == null || value == '' ? argument : value;
       default:
         return value;
     }

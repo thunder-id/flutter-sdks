@@ -53,6 +53,7 @@ typedef _Incoming = ({
   TelemetryEventKind kind,
   String name,
   String? route,
+  String? page,
   Map<String, String> data,
   String timestamp,
   Future<TelemetryIdentity> identity,
@@ -83,6 +84,11 @@ class Telemetry {
   final DateTime Function() _now;
   final Duration _identityTimeout;
   final Random _random = Random.secure();
+  final Set<String> _singularWords;
+
+  /// The route pattern of the page the user is on, added to every event; unset before the first
+  /// page and on a page that `pages.exclude` hides.
+  String? _currentPage;
 
   List<TelemetryEvent> _queue = [];
 
@@ -110,6 +116,7 @@ class Telemetry {
         _os = os,
         _now = now ?? DateTime.now,
         _identityTimeout = identityTimeout,
+        _singularWords = {for (final word in config.singularWords) word.toLowerCase()},
         _encoder = TelemetryEncoder(config.format, config.mapping),
         _apiRules = TelemetryApiRules(
           [...apiBases, ...config.apiEvents.apis],
@@ -117,13 +124,20 @@ class Telemetry {
           kinds: config.apiEvents.kinds,
           addressWords: config.apiEvents.addressWords,
           actions: config.apiEvents.actions,
+          singularWords: config.singularWords,
         );
 
   /// Reports a screen view from its route pattern, such as `/applications/:id`.
   void page(String pattern) {
     final pages = config.pages;
-    if (!pages.enabled || TelemetryNames.matchesAny(pattern, pages.exclude)) return;
-    _add(TelemetryEventKind.page, pages.names[pattern] ?? TelemetryNames.pageName(pattern), route: pattern);
+    final excluded = TelemetryNames.matchesAny(pattern, pages.exclude);
+    _currentPage = excluded ? null : pattern;
+    if (!pages.enabled || excluded) return;
+    _add(
+      TelemetryEventKind.page,
+      pages.names[pattern] ?? TelemetryNames.pageName(pattern, _singularWords),
+      route: pattern,
+    );
   }
 
   /// Reports an API call the app made through the SDK, when the rules name it. A [status] of
@@ -267,6 +281,8 @@ class Telemetry {
         kind: kind,
         name: name,
         route: route,
+        // The page it happened on, read now, before a later navigation.
+        page: _currentPage,
         data: data,
         timestamp: _isoMillis(_now().toUtc()),
         identity: _readIdentity(),
@@ -303,6 +319,7 @@ class Telemetry {
               kind: event.kind,
               timestamp: event.timestamp,
               data: event.data,
+              page: event.page,
               route: event.route,
               userId: identity.userId,
               organizationId: identity.organizationId,

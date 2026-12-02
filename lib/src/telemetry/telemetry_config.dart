@@ -98,8 +98,9 @@ class TelemetryApiEventsConfig extends TelemetryKindConfig {
 /// A template that reshapes each event for an API that does not take OpenTelemetry.
 class TelemetryMapping {
   /// The shape of one event. Strings may hold `{{path}}` expressions read from the event, with
-  /// filters (`{{attributes.user.id | uuid}}`). A key starting with `...` spreads an object value
-  /// into its parent. An expression that reads nothing leaves its key out.
+  /// filters (`{{attributes.user.id | uuid}}`, `{{attributes.page | default: /}}`). A key starting
+  /// with `...` spreads an object value into its parent. An expression that reads nothing leaves its
+  /// key out.
   final Map<String, Object?> template;
 
   /// Lookup tables, for the `lookup` filter: `{{name | lookup: features}}` reads
@@ -157,6 +158,11 @@ class TelemetryConfig {
   /// A product prefix added to every name, such as `acme` for `acme.application.create`.
   final String? prefix;
 
+  /// Words that end in `s` but are not plurals, such as `cors`, `sms` or `news`, so they are never
+  /// read as a collection, in page names and API events alike, matched without regard to case.
+  /// Without `['cors']`, `PUT /server-config/cors` is `cor.update`; with it, `server-config.update`.
+  final List<String> singularWords;
+
   /// Codes added to every event, such as the product, the plan tier or the region.
   final Map<String, String> context;
 
@@ -189,6 +195,7 @@ class TelemetryConfig {
     this.format = TelemetryFormat.otlp,
     this.mapping,
     this.prefix,
+    this.singularWords = const [],
     this.context = const {},
     this.consent,
     this.userClaim = 'sub',
@@ -222,6 +229,11 @@ class TelemetryEvent {
   /// Codes about the event: a resource type, an HTTP status, an error code, a link's host.
   final Map<String, String> data;
 
+  /// The route pattern of the page the user was on when the event happened, such as
+  /// `/applications/:id`, on every kind of event; unset before the first page view and on a page
+  /// that `pages.exclude` hides.
+  final String? page;
+
   /// The route pattern of a screen, or the path template of an API call.
   final String? route;
   final String? userId;
@@ -237,6 +249,7 @@ class TelemetryEvent {
     required this.kind,
     required this.timestamp,
     this.data = const {},
+    this.page,
     this.route,
     this.userId,
     this.organizationId,
@@ -249,6 +262,7 @@ class TelemetryEvent {
         'attributes': {
           'data': data,
           if (organizationId != null) 'organization': {'id': organizationId},
+          if (page != null) 'page': page,
           if (route != null) 'route': route,
           if (userId != null) 'user': {'id': userId},
           if (os != null) 'os': {'name': os!.name, 'version': os!.version},
