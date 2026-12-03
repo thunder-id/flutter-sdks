@@ -1,3 +1,10 @@
+## 1.11.0
+
+### 🚀 Features
+* Add personal agent self-service by @sajitha-tj in https://github.com/thunder-id/flutter-sdks/pull/73
+
+**Full Changelog**: https://github.com/thunder-id/flutter-sdks/compare/v1.10.0...v1.11.0
+
 ## 1.10.0
 
 ### 🚀 Features
