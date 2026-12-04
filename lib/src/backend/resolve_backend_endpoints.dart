@@ -71,6 +71,14 @@ ResolvedBackendEndpoints? resolveBackendEndpoints(ThunderIDConfig config) {
   }
   final baseUrl = _trimTrailingSlashes(endpoints.baseUrl);
 
+  final apiBaseUrl = config.baseUrl;
+  if (apiBaseUrl == null || !config.hasBaseUrl) {
+    throw const IAMException(
+      ThunderIDErrorCode.invalidConfiguration,
+      'baseUrl is required when sign-in runs on a backend: it is the base URL of the app\'s API',
+    );
+  }
+
   Uri resolve(String name, String? path, String fallback) => Uri.parse(_resolvePath(baseUrl, name, path, fallback));
 
   final redirectUri = config.afterSignInUrl;
@@ -94,7 +102,7 @@ ResolvedBackendEndpoints? resolveBackendEndpoints(ThunderIDConfig config) {
   }
 
   return ResolvedBackendEndpoints(
-    apiBaseUrl: _trimTrailingSlashes(config.baseUrl),
+    apiBaseUrl: _trimTrailingSlashes(apiBaseUrl),
     signIn: resolve('signIn', endpoints.signIn, '/signin'),
     session: resolve('session', endpoints.session, '/session'),
     checkSession: resolve('checkSession', endpoints.checkSession, '/checksession'),

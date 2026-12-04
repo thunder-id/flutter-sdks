@@ -264,8 +264,15 @@ class ThunderIDMethodHandler(private val context: Context) {
     }
 
     private fun buildConfig(args: Map<String, Any?>): ThunderIDConfig {
+        // The Dart layer accepts a configuration with endpoints.wellKnown and no baseUrl, but the native
+        // SDK this plugin is pinned to still takes baseUrl as a required parameter. Until the plugin moves
+        // to a native release where it is optional, say so rather than pass a stand-in value.
         val baseUrl = args["baseUrl"] as? String
-            ?: throw IAMException(ThunderIDErrorCode.INVALID_CONFIGURATION, "baseUrl is required")
+            ?: throw IAMException(
+                ThunderIDErrorCode.INVALID_CONFIGURATION,
+                "baseUrl is required on Android: the native SDK does not yet support " +
+                    "endpoints.wellKnown without a baseUrl"
+            )
         @Suppress("UNCHECKED_CAST")
         val validationMap = args["tokenValidation"] as? Map<String, Any?>
         val validation = TokenValidationConfig(

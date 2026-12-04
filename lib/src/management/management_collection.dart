@@ -28,7 +28,7 @@ Future<Object?> sendCollectionRequest(
   ManagementFetcher? fetcher,
 }) {
   final override = endpointKey == null ? null : client.endpoints[endpointKey];
-  final collectionUrl = url ?? override ?? '${client.baseUrl.replaceFirst(RegExp(r'/+$'), '')}/$collection';
+  final collectionUrl = url ?? override ?? defaultCollectionUrl(operation, client.baseUrl, collection);
   final resolved = buildManagementUrl(operation, collectionUrl, segments: segments, query: query);
   return sendManagementRequest(
     fetcher: fetcher ?? client.fetcher,

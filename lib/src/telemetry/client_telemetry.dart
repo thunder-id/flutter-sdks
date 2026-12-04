@@ -52,7 +52,7 @@ class ClientTelemetry {
   /// [identityTimeout] bounds the identity read for each event, and [sendTimeout] each send.
   static ClientTelemetry? create(
     TelemetryConfig? config, {
-    required String baseUrl,
+    required String? baseUrl,
     required bool backend,
     required bool allowLoopback,
     required HttpTransport transport,
@@ -68,12 +68,13 @@ class ClientTelemetry {
     final loopback = endpoint.host == 'localhost' || endpoint.host == '127.0.0.1' || endpoint.host == '::1';
     if (endpoint.scheme != 'https' && !(allowLoopback && loopback)) return null;
 
-    final base = Uri.tryParse(baseUrl);
+    // Without a base URL there is no API base to report under, and no origin the app's token goes to.
+    final base = baseUrl == null ? null : Uri.tryParse(baseUrl);
     var sending = false;
     late final ClientTelemetry client;
     final telemetry = Telemetry(
       config,
-      apiBases: [baseUrl],
+      apiBases: [if (baseUrl != null) baseUrl],
       os: _os(),
       identity: () => client._readIdentity(),
       identityTimeout: identityTimeout ?? _readTimeout,
