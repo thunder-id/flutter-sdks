@@ -100,7 +100,11 @@ abstract final class ManagementEndpointKeys {
 /// Get one from `ThunderIDClient.management` or `ThunderIDProvider.of(context).management`, or
 /// construct it directly for use outside the provider.
 class ThunderIDManagementClient {
-  final String baseUrl;
+  /// Base URL of the ThunderID server. Without it, an operation works only when its collection URL
+  /// comes from [endpoints] or from the call; every other operation, and each one that addresses
+  /// the server itself (administration flows, the CIMD preview), raises
+  /// [ThunderIDErrorCode.invalidConfiguration] before anything is sent.
+  final String? baseUrl;
 
   /// Collection URL overrides keyed by [ManagementEndpointKeys].
   final Map<String, String> endpoints;
@@ -109,7 +113,7 @@ class ThunderIDManagementClient {
   final ManagementFetcher fetcher;
 
   ThunderIDManagementClient({
-    required this.baseUrl,
+    this.baseUrl,
     this.endpoints = const {},
     ManagementFetcher? fetcher,
     AccessTokenProvider? accessTokenProvider,

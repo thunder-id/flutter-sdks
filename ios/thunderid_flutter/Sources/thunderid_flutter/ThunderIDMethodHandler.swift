@@ -350,8 +350,15 @@ final class ThunderIDMethodHandler {
     // MARK: - Builders
 
     private func buildConfig(from args: [String: Any]) throws -> ThunderIDConfig {
+        // The Dart layer accepts a configuration with endpoints.wellKnown and no baseUrl, but the native
+        // SDK this plugin is pinned to still takes baseUrl as a required parameter. Until the plugin moves
+        // to a native release where it is optional, say so rather than pass a stand-in value.
         guard let baseUrl = args["baseUrl"] as? String else {
-            throw ThunderIDError(code: .invalidConfiguration, message: "baseUrl is required")
+            throw ThunderIDError(
+                code: .invalidConfiguration,
+                message: "baseUrl is required on iOS: the native SDK does not yet support "
+                    + "endpoints.wellKnown without a baseUrl"
+            )
         }
         let validation = (args["tokenValidation"] as? [String: Any]).map { v in
             TokenValidationConfig(

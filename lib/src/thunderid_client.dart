@@ -10,6 +10,7 @@ import 'backend/backend_http_client.dart';
 import 'backend/http_transport.dart';
 import 'backend/resolve_backend_endpoints.dart';
 import 'channel/thunderid_channel.dart';
+import 'management/management_request.dart';
 import 'management/management_transport.dart';
 import 'management/permissions.dart';
 import 'management/thunderid_management_client.dart';
@@ -43,6 +44,9 @@ class ThunderIDClient {
   final DateTime Function() _now;
   bool _initialized = false;
   bool _isLoading = false;
+
+  /// Whether the native SDK was given a base URL, at `initialize` or a later `reInitialize`.
+  bool _hasBaseUrl = false;
   String? _afterSignOutUrl;
   ThunderIDConfig? _config;
   ThunderIDManagementClient? _management;
@@ -76,10 +80,12 @@ class ThunderIDClient {
       _initializeBackend(backendEndpoints, config);
       return true;
     }
+    _requireServerLocation(config);
     final result = await _channel.invoke<bool>('initialize', config.toMap());
     _initialized = result ?? false;
     if (_initialized) {
       _config = config;
+      _hasBaseUrl = config.hasBaseUrl;
       _startTelemetry(config);
     }
     return _initialized;
@@ -92,6 +98,7 @@ class ThunderIDClient {
       if (baseUrl != null) 'baseUrl': baseUrl,
       if (clientId != null) 'clientId': clientId,
     });
+    if ((result ?? false) && baseUrl != null && baseUrl.trim().isNotEmpty) _hasBaseUrl = true;
     return result ?? false;
   }
 
@@ -105,6 +112,7 @@ class ThunderIDClient {
   }) async {
     _requireInitialized();
     _refuseOnBackend('The embedded sign-in flow');
+    _requireBaseUrl('The embedded sign-in flow');
     _isLoading = true;
     try {
       final Map<dynamic, dynamic> result;
@@ -154,6 +162,7 @@ class ThunderIDClient {
   }) async {
     _requireInitialized();
     _refuseOnBackend('continueFederatedAuth');
+    _requireBaseUrl('continueFederatedAuth');
     _isLoading = true;
     try {
       final result = await _channel.invokeMap('continueFederatedAuth', {
@@ -310,6 +319,7 @@ class ThunderIDClient {
   }) async {
     _requireInitialized();
     _refuseOnBackend('signUp');
+    _requireBaseUrl('signUp');
     final result = await _channel.invokeMap('signUp', {
       if (payload != null) 'payload': payload.toMap(),
       if (request != null) 'request': request.toMap(),
@@ -391,6 +401,7 @@ class ThunderIDClient {
   Future<UserProfile> getUserProfile({Map<String, dynamic>? options}) async {
     _requireInitialized();
     _refuseOnBackend('getUserProfile');
+    _requireBaseUrl('getUserProfile');
     final result = await _channel.invokeMap('getUserProfile', options);
     return UserProfile.fromMap(result);
   }
@@ -400,6 +411,7 @@ class ThunderIDClient {
   Future<Map<String, AttributeSchema>> getUserSchema() async {
     _requireInitialized();
     _refuseOnBackend('getUserSchema');
+    _requireBaseUrl('getUserSchema');
     final result = await _channel.invokeMap('getUserSchema');
     return {
       for (final entry in result.entries)
@@ -414,6 +426,7 @@ class ThunderIDClient {
   Future<UserProfile> updateUserProfile(Map<String, dynamic> payload) async {
     _requireInitialized();
     _refuseOnBackend('updateUserProfile');
+    _requireBaseUrl('updateUserProfile');
     final result = await _channel.invokeMap('updateUserProfile', {
       'payload': payload,
     });
@@ -431,6 +444,7 @@ class ThunderIDClient {
   }) async {
     _requireInitialized();
     _refuseOnBackend('updateUserCredentials');
+    _requireBaseUrl('updateUserCredentials');
     await _channel.invoke<void>('updateUserCredentials', {
       'attribute': attribute,
       'newValue': newValue,
@@ -459,6 +473,7 @@ class ThunderIDClient {
   }) async {
     _requireInitialized();
     _refuseOnBackend('verifyAttribute');
+    _requireBaseUrl('verifyAttribute');
     final result = await _channel.invokeMap('verifyAttribute', {
       if (payload != null)
         'payload': payload.toMap()
@@ -482,6 +497,7 @@ class ThunderIDClient {
   Future<ManagementPage<Agent>> getMeAgents({String? kind, int? limit, int? offset}) async {
     _requireInitialized();
     _refuseOnBackend('getMeAgents');
+    _requireBaseUrl('getMeAgents');
     final result = await _channel.invokeMap('getMeAgents', {
       if (kind != null) 'kind': kind,
       if (limit != null) 'limit': limit,
@@ -494,6 +510,7 @@ class ThunderIDClient {
   Future<Agent> getMeAgent(String id) async {
     _requireInitialized();
     _refuseOnBackend('getMeAgent');
+    _requireBaseUrl('getMeAgent');
     return Agent.fromJson(readMap(await _channel.invokeMap('getMeAgent', {'id': id})));
   }
 
@@ -502,6 +519,7 @@ class ThunderIDClient {
   Future<Agent> updateMeAgent(String id, UpdateMeAgentRequest request) async {
     _requireInitialized();
     _refuseOnBackend('updateMeAgent');
+    _requireBaseUrl('updateMeAgent');
     final result = await _channel.invokeMap('updateMeAgent', {'id': id, 'request': request.toJson()});
     return Agent.fromJson(readMap(result));
   }
@@ -510,6 +528,7 @@ class ThunderIDClient {
   Future<void> deleteMeAgent(String id) async {
     _requireInitialized();
     _refuseOnBackend('deleteMeAgent');
+    _requireBaseUrl('deleteMeAgent');
     await _channel.invoke<void>('deleteMeAgent', {'id': id});
   }
 
@@ -518,6 +537,7 @@ class ThunderIDClient {
   Future<void> suspendMeAgent(String id) async {
     _requireInitialized();
     _refuseOnBackend('suspendMeAgent');
+    _requireBaseUrl('suspendMeAgent');
     await _channel.invoke<void>('suspendMeAgent', {'id': id});
   }
 
@@ -526,6 +546,7 @@ class ThunderIDClient {
   Future<void> unsuspendMeAgent(String id) async {
     _requireInitialized();
     _refuseOnBackend('unsuspendMeAgent');
+    _requireBaseUrl('unsuspendMeAgent');
     await _channel.invoke<void>('unsuspendMeAgent', {'id': id});
   }
 
@@ -533,6 +554,7 @@ class ThunderIDClient {
   Future<SuspendAllMeAgentsResponse> suspendAllMeAgents() async {
     _requireInitialized();
     _refuseOnBackend('suspendAllMeAgents');
+    _requireBaseUrl('suspendAllMeAgents');
     return SuspendAllMeAgentsResponse.fromJson(readMap(await _channel.invokeMap('suspendAllMeAgents')));
   }
 
@@ -544,6 +566,7 @@ class ThunderIDClient {
   }) async {
     _requireInitialized();
     _refuseOnBackend('getFlowMeta');
+    _requireBaseUrl('getFlowMeta');
     final result = await _channel.invokeMap('getFlowMeta', {
       'applicationId': applicationId,
       'language': language,
@@ -632,7 +655,7 @@ class ThunderIDClient {
     final fetcher = config.http?.fetcher ??
         createAuthenticatedFetcher(getAccessToken, allowInsecureConnections: config.allowInsecureConnections);
     return _management ??= ThunderIDManagementClient(
-      baseUrl: config.baseUrl,
+      baseUrl: config.hasBaseUrl ? config.baseUrl : null,
       endpoints: config.endpoints?.collections ?? const {},
       // Every call that does not pass its own fetcher is reported to the telemetry, when it is on.
       fetcher: _telemetry?.observe(fetcher) ?? fetcher,
@@ -675,7 +698,7 @@ class ThunderIDClient {
   void _startTelemetry(ThunderIDConfig config) {
     _telemetry = ClientTelemetry.create(
       config.telemetry,
-      baseUrl: config.baseUrl,
+      baseUrl: config.hasBaseUrl ? config.baseUrl : null,
       backend: _backend != null,
       allowLoopback: config.allowInsecureConnections,
       transport: _httpTransport,
@@ -705,6 +728,39 @@ class ThunderIDClient {
     throw IAMException(
       ThunderIDErrorCode.operationNotSupported,
       '$operation is not available when sign-in runs on a backend',
+    );
+  }
+
+  /// The native SDK finds the server by `baseUrl`, or reads a standard OpenID Connect provider's
+  /// endpoints from `endpoints.wellKnown`. A configuration with neither fails here, before the
+  /// native SDK is called and so before any network call.
+  static void _requireServerLocation(ThunderIDConfig config) {
+    if (config.hasBaseUrl) return;
+    final wellKnown = config.endpoints?.wellKnown?.trim() ?? '';
+    if (wellKnown.isEmpty) {
+      throw const IAMException(
+        ThunderIDErrorCode.invalidConfiguration,
+        'Either baseUrl or endpoints.wellKnown is required: set baseUrl to the ThunderID server, or '
+        'endpoints.wellKnown to the discovery document of an OpenID Connect provider',
+      );
+    }
+    final uri = Uri.tryParse(wellKnown);
+    if (uri == null || !isAllowedManagementUrl(uri)) {
+      throw const IAMException(
+        ThunderIDErrorCode.invalidConfiguration,
+        'endpoints.wellKnown must be an HTTPS URL (plain HTTP is accepted for a loopback address only)',
+      );
+    }
+  }
+
+  /// Refuses an operation that addresses the ThunderID server by `baseUrl` when the client was
+  /// configured with `endpoints.wellKnown` alone. Nothing is sent, and the native SDK is not called.
+  void _requireBaseUrl(String operation) {
+    if (_backend != null || _hasBaseUrl) return;
+    throw IAMException(
+      ThunderIDErrorCode.invalidConfiguration,
+      '$operation addresses the ThunderID server and needs baseUrl, which is not set: '
+      'the client is configured with endpoints.wellKnown only',
     );
   }
 

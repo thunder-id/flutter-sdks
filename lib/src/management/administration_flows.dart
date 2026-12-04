@@ -17,7 +17,7 @@ const int _flowPageSize = 100;
 /// The flows and their configuration live on the server at [ThunderIDManagementClient.baseUrl],
 /// so these always call `{baseUrl}/server-config/flow`, `{baseUrl}/flows` and
 /// `{baseUrl}/flow/execute`, whatever `url` or `endpoints` override the operation itself uses. A
-/// client with an empty `baseUrl` cannot run a flow and raises
+/// client with no `baseUrl` cannot run a flow and raises
 /// [ThunderIDErrorCode.invalidConfiguration] before anything is sent.
 extension AdministrationFlowOperations on ThunderIDManagementClient {
   /// Reads the handle configured for each of [configKeys] (see [AdministrationFlowConfigKey]) in
