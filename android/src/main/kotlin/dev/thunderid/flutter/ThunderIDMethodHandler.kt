@@ -264,8 +264,9 @@ class ThunderIDMethodHandler(private val context: Context) {
     }
 
     private fun buildConfig(args: Map<String, Any?>): ThunderIDConfig {
+        // Optional: with endpoints.wellKnown set and no baseUrl, the native SDK takes every redirect sign-in
+        // endpoint from that discovery document. It validates that at least one of the two is set.
         val baseUrl = args["baseUrl"] as? String
-            ?: throw IAMException(ThunderIDErrorCode.INVALID_CONFIGURATION, "baseUrl is required")
         @Suppress("UNCHECKED_CAST")
         val validationMap = args["tokenValidation"] as? Map<String, Any?>
         val validation = TokenValidationConfig(
