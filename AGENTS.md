@@ -25,6 +25,16 @@ component. A capability that lands here usually needs to land in the sibling SDK
 pull request has to answer that question either way, by linking the sibling pull requests or
 by saying why they are not needed.
 
+## Skills
+
+- [Handle a Security Report](.agent/skills/handle-security-report/SKILL.md) — Take a vulnerability from report
+  to published advisory without disclosing it early: where to file, fixing in a private fork, the advisory's
+  title and fields, and publishing. Use when a vulnerability report arrives, when you find one, or when
+  writing a security advisory.
+- [SDK Security Review](.agent/skills/sdk-security-review/SKILL.md) — Review the changes since the last release
+  for security problems. Use before cutting a release or when asked for a security review of a branch or
+  pull request.
+
 ## Vendor naming rules
 
 The SDK is white-labelable: a consuming app can override the brand/vendor namespace via `ThunderIDConfig.vendor`, so storage keys, log tags, and similar runtime names shouldn't be pinned to one brand.
