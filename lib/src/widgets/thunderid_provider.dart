@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 
 import '../i18n/thunderid_i18n.dart';
 import '../management/thunderid_management_client.dart';
+import '../models/organization_unit_switch.dart';
 import '../models/preferences.dart';
 import '../models/thunderid_config.dart';
 import '../models/user.dart';
@@ -75,6 +76,11 @@ class ThunderIDState extends State<ThunderIDProvider> with WidgetsBindingObserve
   bool get fetchUserProfileEnabled => widget.config.fetchUserProfile && widget.config.endpoints?.backend == null;
 
   ManagementResources? _managementResources;
+
+  /// Bumped whenever the session moves to another organization unit, so a profile or user read
+  /// started before that is not merged into the new unit's user, and dependents rebind their
+  /// management state.
+  int _profileGeneration = 0;
 
   /// Management operations, authorized with the signed-in user's access token. Available once
   /// [initialized] is true; see [ThunderIDClient.management].
@@ -159,16 +165,80 @@ class ThunderIDState extends State<ThunderIDProvider> with WidgetsBindingObserve
   Future<void> refresh() async {
     if (!_initialized) return;
     setState(() => _isLoading = true);
+    // A switch that lands while this read is in flight makes its answer the previous unit's.
+    final generation = _profileGeneration;
     try {
       final signedIn = await client.isSignedIn();
-      _user = signedIn ? await client.getUser() : null;
-      if (signedIn) _syncUserProfile();
-      _error = null;
+      final user = signedIn ? await client.getUser() : null;
+      if (generation == _profileGeneration) {
+        _user = user;
+        if (signedIn) _syncUserProfile();
+        _error = null;
+      }
     } catch (e) {
-      _error = e.toString();
+      if (generation == _profileGeneration) _error = e.toString();
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
+  }
+
+  /// Switches the session to the organization unit [ouId] with [ThunderIDClient.switchOrganizationUnit],
+  /// and on success replaces [user] with the user read again, so every widget below sees the new
+  /// unit without signing in again. The management state starts over for the new unit: mounted
+  /// admin components load again, and reads started before the switch are dropped.
+  ///
+  /// When the switch fails, the session is read again before the error is rethrown, since a
+  /// backend may have moved it to the unit, or ended it, before the failure.
+  Future<OrganizationUnitSwitchResult> switchOrganizationUnit(
+    String ouId, {
+    SwitchOrganizationUnitOptions options = const SwitchOrganizationUnitOptions(),
+  }) async {
+    final OrganizationUnitSwitchResult result;
+    try {
+      result = await client.switchOrganizationUnit(ouId, options: options);
+    } catch (_) {
+      if (mounted) await _resyncAfterFailedSwitch();
+      rethrow;
+    }
+    if (result is OrganizationUnitSwitched && mounted) {
+      final user = result.user;
+      setState(() {
+        _resetSessionScope();
+        _user = user;
+      });
+      _syncUserProfile();
+    }
+    return result;
+  }
+
+  /// Starts the session-scoped state over: profile reads and management results that belong to
+  /// the previous unit are dropped, and mounted admin components bind to new resources.
+  void _resetSessionScope() {
+    _profileGeneration++;
+    _managementResources = null;
+    _personalAgentResources = null;
+  }
+
+  /// Reads the user again after a failed switch. When the session now belongs to another unit,
+  /// or has ended, the session-scoped state starts over; otherwise nothing changes.
+  Future<void> _resyncAfterFailedSwitch() async {
+    final previousOuId = defaultOuId;
+    final generation = _profileGeneration;
+    User? user;
+    try {
+      user = await client.isSignedIn() ? await client.getUser() : null;
+    } catch (_) {
+      // The session could not be read either: keep the user and let the next refresh settle it.
+      return;
+    }
+    if (!mounted || generation != _profileGeneration) return;
+    final ouId = user?.claims['ouId'];
+    if (user != null && ouId == previousOuId) return;
+    setState(() {
+      _resetSessionScope();
+      _user = user;
+    });
+    if (user != null) _syncUserProfile();
   }
 
   /// Merges [profile]'s attributes into the cached user's claims, so widgets reading
@@ -188,8 +258,10 @@ class ThunderIDState extends State<ThunderIDProvider> with WidgetsBindingObserve
   /// is off: a failed read leaves the status stale, not broken.
   Future<UserProfile?> reloadUserProfile() async {
     if (!fetchUserProfileEnabled) return null;
+    final generation = _profileGeneration;
     try {
       final profile = await client.getUserProfile();
+      if (generation != _profileGeneration) return null;
       mergeUserProfile(profile);
       return profile;
     } catch (_) {
@@ -204,8 +276,11 @@ class ThunderIDState extends State<ThunderIDProvider> with WidgetsBindingObserve
   /// reports its own load failures.
   void _syncUserProfile() {
     if (!fetchUserProfileEnabled) return;
+    final generation = _profileGeneration;
     unawaited(
-      client.getUserProfile().then(mergeUserProfile).catchError((Object _) {}),
+      client.getUserProfile().then((profile) {
+        if (generation == _profileGeneration) mergeUserProfile(profile);
+      }).catchError((Object _) {}),
     );
   }
 
@@ -223,6 +298,7 @@ class ThunderIDState extends State<ThunderIDProvider> with WidgetsBindingObserve
         isLoading: isLoading,
         error: error,
         activeLocale: i18n.activeLocale,
+        sessionGeneration: _profileGeneration,
         child: widget.child,
       );
 }
@@ -240,6 +316,7 @@ Widget Function(Widget child) captureThunderIDProvider(BuildContext from) {
         isLoading: scope.isLoading,
         error: scope.error,
         activeLocale: scope.activeLocale,
+        sessionGeneration: scope.sessionGeneration,
         child: child,
       );
 }
@@ -252,6 +329,10 @@ class _ThunderIDScope extends InheritedWidget {
   final String? error;
   final String activeLocale;
 
+  /// Changes when the session moves to another organization unit, so dependents rebind their
+  /// management state even when the user read again compares equal.
+  final int sessionGeneration;
+
   const _ThunderIDScope({
     required this.state,
     required this.user,
@@ -259,6 +340,7 @@ class _ThunderIDScope extends InheritedWidget {
     required this.isLoading,
     required this.error,
     required this.activeLocale,
+    required this.sessionGeneration,
     required super.child,
   });
 
@@ -270,5 +352,6 @@ class _ThunderIDScope extends InheritedWidget {
       isSignedIn != oldWidget.isSignedIn ||
       isLoading != oldWidget.isLoading ||
       error != oldWidget.error ||
-      activeLocale != oldWidget.activeLocale;
+      activeLocale != oldWidget.activeLocale ||
+      sessionGeneration != oldWidget.sessionGeneration;
 }
