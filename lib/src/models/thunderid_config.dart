@@ -5,6 +5,7 @@ import '../management/management_transport.dart';
 import '../telemetry/telemetry_config.dart';
 import 'backend.dart';
 import 'preferences.dart';
+import 'thunderid_error.dart';
 
 /// Configuration for the ThunderID Flutter SDK (spec §5.2).
 class ThunderIDConfig {
@@ -12,12 +13,18 @@ class ThunderIDConfig {
   static const String defaultVendor = 'thunderid';
 
   // Core
-  /// Base URL of the ThunderID server.
+  /// Base URL of the ThunderID server. Required unless [EndpointsConfig.wellKnown] is set.
+  ///
+  /// With [EndpointsConfig.wellKnown] set and no base URL, redirect sign-in takes every endpoint
+  /// from that discovery document, and each operation that addresses the ThunderID server by its
+  /// base URL (the embedded flows, the user profile, attribute verification, personal agents, flow
+  /// metadata, and management) fails with [ThunderIDErrorCode.invalidConfiguration] before any
+  /// request is sent. With neither set, `initialize` fails the same way.
   ///
   /// When sign-in runs on a backend ([EndpointsConfig.backend]), the SDK never talks to the
   /// ThunderID server, and this is instead the base URL of the app's API: requests under it are
-  /// sent through the backend's proxy.
-  final String baseUrl;
+  /// sent through the backend's proxy. It is required there.
+  final String? baseUrl;
   final String? clientId;
 
   // Redirect URIs
@@ -97,7 +104,7 @@ class ThunderIDConfig {
   final TelemetryConfig? telemetry;
 
   const ThunderIDConfig({
-    required this.baseUrl,
+    this.baseUrl,
     this.clientId,
     this.afterSignInUrl,
     this.afterSignOutUrl,
@@ -122,8 +129,11 @@ class ThunderIDConfig {
     this.telemetry,
   });
 
+  /// Whether [baseUrl] is set. A blank value counts as left out.
+  bool get hasBaseUrl => baseUrl?.trim().isNotEmpty ?? false;
+
   Map<String, dynamic> toMap() => {
-        'baseUrl': baseUrl,
+        if (hasBaseUrl) 'baseUrl': baseUrl,
         if (clientId != null) 'clientId': clientId,
         if (afterSignInUrl != null) 'afterSignInUrl': afterSignInUrl,
         if (afterSignOutUrl != null) 'afterSignOutUrl': afterSignOutUrl,
@@ -176,9 +186,11 @@ class EndpointsConfig {
 
   /// The URL of the OpenID Connect discovery document the native SDK reads the sign-in endpoints
   /// and the expected ID token issuer from. Unset, it is `{baseUrl}/.well-known/openid-configuration`.
-  /// Set it to use another provider while `baseUrl` stays its root, for example
-  /// `https://api.asgardeo.io/t/<org>/oauth2/token/.well-known/openid-configuration`. It can be
-  /// left out when the provider's issuer is its root.
+  /// Set it to use a standard OpenID Connect provider that publishes the document elsewhere, for
+  /// example `https://api.asgardeo.io/t/<org>/oauth2/token/.well-known/openid-configuration`. It
+  /// can be left out when the provider's issuer is its root. With it set, `baseUrl` is optional
+  /// (see [ThunderIDConfig.baseUrl]), and it must then be an HTTPS URL (plain HTTP is accepted for
+  /// a loopback address only).
   final String? wellKnown;
 
   /// The app backend's auth endpoints. Setting them hands sign-in to the backend: the SDK then

@@ -350,9 +350,9 @@ final class ThunderIDMethodHandler {
     // MARK: - Builders
 
     private func buildConfig(from args: [String: Any]) throws -> ThunderIDConfig {
-        guard let baseUrl = args["baseUrl"] as? String else {
-            throw ThunderIDError(code: .invalidConfiguration, message: "baseUrl is required")
-        }
+        // Optional: with endpoints.wellKnown set and no baseUrl, the native SDK takes every redirect sign-in
+        // endpoint from that discovery document. It validates that at least one of the two is set.
+        let baseUrl = args["baseUrl"] as? String
         let validation = (args["tokenValidation"] as? [String: Any]).map { v in
             TokenValidationConfig(
                 validate: v["validate"] as? Bool ?? true,

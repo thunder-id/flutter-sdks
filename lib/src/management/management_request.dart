@@ -60,19 +60,32 @@ Uri buildManagementUrl(
   return parsed.replace(pathSegments: path, queryParameters: params.isEmpty ? null : params);
 }
 
-/// A server-level URL under [baseUrl], never a collection override. An empty [baseUrl] raises
-/// [ThunderIDErrorCode.invalidConfiguration] before anything is sent.
+/// The URL of [collection] under [baseUrl], for a collection with no URL of its own. A missing or
+/// empty [baseUrl] raises [ThunderIDErrorCode.invalidConfiguration] before anything is sent.
+String defaultCollectionUrl(String operation, String? baseUrl, String collection) {
+  if (baseUrl == null || baseUrl.trim().isEmpty) {
+    throw IAMException(
+      ThunderIDErrorCode.invalidConfiguration,
+      '$operation: a baseUrl is required to address the ThunderID server. Set baseUrl, or pass the '
+      'collection URL through endpoints or the call.',
+    );
+  }
+  return '${baseUrl.replaceFirst(RegExp(r'/+$'), '')}/$collection';
+}
+
+/// A server-level URL under [baseUrl], never a collection override. A missing or empty [baseUrl]
+/// raises [ThunderIDErrorCode.invalidConfiguration] before anything is sent.
 Uri buildServerUrl(
   String operation,
-  String baseUrl,
+  String? baseUrl,
   String path, {
   String? id,
   Map<String, Object?> query = const {},
 }) {
-  if (baseUrl.trim().isEmpty) {
+  if (baseUrl == null || baseUrl.trim().isEmpty) {
     throw IAMException(
       ThunderIDErrorCode.invalidConfiguration,
-      '$operation: a baseUrl is required to run an administration flow; a collection URL is not enough.',
+      '$operation: a baseUrl is required to address the ThunderID server; a collection URL is not enough.',
     );
   }
   return buildManagementUrl(operation, '${baseUrl.replaceFirst(RegExp(r'/+$'), '')}/$path', id: id, query: query);
