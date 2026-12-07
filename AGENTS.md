@@ -34,6 +34,11 @@ by saying why they are not needed.
 - [SDK Security Review](.agent/skills/sdk-security-review/SKILL.md) — Review the changes since the last release
   for security problems. Use before cutting a release or when asked for a security review of a branch or
   pull request.
+- [Repo Banner](https://github.com/thunder-id/thunderid/blob/main/.agent/skills/repo-banner/SKILL.md) — Create or update the README banner of this repo.
+  The banners are listed in [.github/banners.json](.github/banners.json) and rendered to
+  `.github/assets/banners/` from the design every ThunderID repository shares. The design and the renderer
+  are the skill in `thunder-id/thunderid`; install it with `npx skills add thunder-id/thunderid --skill repo-banner`.
+  Use when a banner needs new copy or a new logo, or a new package needs one. Never edit a PNG by hand.
 
 ## Vendor naming rules
 
@@ -43,6 +48,12 @@ The SDK is white-labelable: a consuming app can override the brand/vendor namesp
 - It's fine for **entry point file/package names** (e.g. `thunderid_flutter.dart`, `thunderid_client.dart`, `thunderid_provider.dart`) and types whose purpose IS to represent the SDK itself (e.g. `ThunderIDClient`, `ThunderIDProvider`) to carry the name. That's a fixed identity, not a per-tenant value. Don't flag those.
 - Avoiding the vendor name entirely is the best outcome, when the brand prefix isn't actually load-bearing.
 - When a brand-scoped namespace is genuinely required, resolve it from `config.vendor` (which already defaults to `'thunderid'`) instead of hardcoding a literal. If the same default-resolution logic starts appearing in more than one place, extract a small shared helper rather than repeating the literal default. Remember this may need bridging through the platform channel since this package delegates to native iOS/Android SDKs.
+
+## README
+
+Keep the README minimal, with these sections in this order and nothing else: the banner, a one-sentence
+description, Installation, Quickstart, APIs (a link to the API reference in the docs), Contributing and License.
+Guides, configuration and API details belong in the docs at [thunderid.dev](https://thunderid.dev), not in the README.
 
 ## Build & test
 

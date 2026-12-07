@@ -1,0 +1,13 @@
+{
+  "banners": [
+    {
+      "name": "repo",
+      "file": "repo-banner.png",
+      "alt": "ThunderID Flutter SDK",
+      "eyebrow": "Official SDK",
+      "title": "Flutter <accent>SDK</accent>",
+      "desc": "ThunderID for Flutter developers. Cross-platform iOS and Android from a single unified SDK.",
+      "logo": "flutter"
+    }
+  ]
+}
