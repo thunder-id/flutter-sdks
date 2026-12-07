@@ -1,3 +1,11 @@
+## 1.12.0
+
+### ✨ Improvements
+* Make baseUrl optional when the discovery URL is configured by @brionmario in https://github.com/thunder-id/flutter-sdks/pull/86
+
+
+**Full Changelog**: https://github.com/thunder-id/flutter-sdks/compare/v1.11.0...v1.12.0
+
 ## 1.11.0
 
 ### 🚀 Features
