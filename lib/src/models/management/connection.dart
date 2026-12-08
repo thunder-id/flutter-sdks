@@ -14,6 +14,10 @@ enum ConnectionType {
   oidc('oidc'),
   smsGateway('sms-gateway'),
   twilio('twilio'),
+
+  /// A wallet credential issuer that OpenID4VP presentation definitions trust, holding
+  /// `credentialIssuer`, `subjectClaim` and `trustedCertificates`.
+  vcIssuer('vc-issuer'),
   vonage('vonage');
 
   /// The wire value, also the URL segment.
@@ -40,7 +44,8 @@ class ConnectionInstance {
   /// `null` for a type this SDK does not know.
   final ConnectionType? type;
 
-  /// What the connection is used for, such as `identity-provider` or `email-provider`.
+  /// What the connection is used for, such as `identity-provider`, `credential-issuer` or
+  /// `email-provider`.
   final List<String> categories;
 
   const ConnectionInstance({
