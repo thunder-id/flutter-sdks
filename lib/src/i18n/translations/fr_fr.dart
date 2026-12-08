@@ -68,6 +68,7 @@ const Map<String, String> thunderStringsFrFR = {
   'admin.common.status.active': 'Actif',
   'admin.common.status.locked': 'Verrouillé',
   'admin.common.status.suspended': 'Suspendu',
+  'admin.common.status.expired': 'Expiré',
   'admin.common.lifecycle.suspend': 'Suspendre',
   'admin.common.lifecycle.unsuspend': 'Lever la suspension',
   'admin.common.lifecycle.unlock': 'Déverrouiller',
@@ -396,6 +397,17 @@ const Map<String, String> thunderStringsFrFR = {
   'admin.users.details.verification.sent_generic': 'Lien de vérification envoyé.',
   'admin.users.details.verification.error': "Impossible d'envoyer le lien de vérification. Veuillez réessayer.",
   'admin.users.details.verification.load_error': "Les paramètres de vérification n'ont pas pu être chargés.",
+  'admin.users.details.credentials': 'Identifiants',
+  'admin.users.details.credentials.reset': 'Envoyer un lien de réinitialisation',
+  'admin.users.details.credentials.reset_confirm':
+      "Envoyer à {name} un lien de réinitialisation pour « {credential} » ? La valeur actuelle cesse de fonctionner dès l'envoi du lien.",
+  'admin.users.details.credentials.sent':
+      "Lien de réinitialisation envoyé pour « {credential} ». La valeur actuelle ne fonctionne plus tant que l'utilisateur n'en a pas défini une nouvelle.",
+  'admin.users.details.credentials.error': "Impossible d'envoyer le lien de réinitialisation. Veuillez réessayer.",
+  'admin.users.details.credentials.held':
+      'Aucun lien de réinitialisation ne peut être envoyé tant que le compte est suspendu ou expiré.',
+  'admin.users.details.credentials.load_error':
+      "Les paramètres de réinitialisation des identifiants n'ont pas pu être chargés.",
   'admin.agents.kind.personal': 'Personnel',
   'admin.agents.details.kind': 'Nature',
   'admin.agents.details.suspension.title': 'Suspendu par',

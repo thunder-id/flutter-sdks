@@ -67,10 +67,16 @@ String? adminVerificationFlowHandle({required bool enabled, Map<String, String>?
   return enabled && handle != null && handle.isNotEmpty ? handle : null;
 }
 
-/// The user type to read for verification status, only while the verification action is on and the
-/// server reports the user's verified attributes.
-String? verificationUserTypeHandle(ManagedUser? user, {required bool attributeVerification}) =>
-    attributeVerification && user != null && user.verifiedAttributes != null ? user.type : null;
+/// The user type to read for its schema: while the verification action is on and the server
+/// reports the user's verified attributes, or while the credential reset is on.
+String? detailsUserTypeHandle(
+  ManagedUser? user, {
+  required bool attributeVerification,
+  bool credentialReset = false,
+}) =>
+    user != null && (credentialReset || (attributeVerification && user.verifiedAttributes != null))
+        ? user.type
+        : null;
 
 /// The message for a sent verification link, naming its masked destination when the flow reports
 /// one.

@@ -604,6 +604,33 @@ void main() {
       expect(find.text('The verification settings could not be loaded.'), findsOneWidget);
     });
 
+    testWidgets('a send kept from before verification was turned off sends nothing', (tester) async {
+      final server = _Server(user: _userJson(), execution: _linkSent);
+      UserDetailsState? seen;
+      Widget details({required bool attributeVerification}) => _app(
+            server,
+            UserDetails(
+              userId: 'u-1',
+              attributeVerification: attributeVerification,
+              builder: (context, state) {
+                seen = state;
+                return const SizedBox();
+              },
+            ),
+          );
+      await tester.pumpWidget(details(attributeVerification: true));
+      await tester.pumpAndSettle();
+      final stale = seen!.onSendVerification!;
+
+      await tester.pumpWidget(details(attributeVerification: false));
+      await tester.pumpAndSettle();
+      expect(seen!.onSendVerification, isNull);
+      stale('email');
+      await tester.pumpAndSettle();
+
+      expect(server.executions, isEmpty);
+    });
+
     testWidgets('sends through the handle the server configures', (tester) async {
       final server = _Server(user: _userJson(), execution: _linkSent)
         ..flowConfig = {
