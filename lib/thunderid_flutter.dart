@@ -11,6 +11,7 @@
 /// ThunderID Platform SDKs via Flutter platform channels.
 library thunderid_flutter;
 
+export 'src/account/session_display.dart';
 export 'src/flow_template_resolver.dart';
 export 'src/management/account_lifecycle.dart';
 export 'src/management/administration_flows.dart';
@@ -37,6 +38,7 @@ export 'src/models/attribute_verification.dart';
 export 'src/models/backend.dart';
 export 'src/models/flow_models.dart' hide KeyValuePair;
 export 'src/models/http_request.dart';
+export 'src/models/managed_session.dart';
 export 'src/models/management/access_status.dart';
 export 'src/models/management/administration.dart';
 export 'src/models/management/agent.dart';
@@ -77,9 +79,11 @@ export 'src/state/granted_permissions.dart';
 export 'src/state/management_resources.dart';
 export 'src/state/personal_agent_resources.dart';
 export 'src/state/resource_notifiers.dart';
+export 'src/state/session_resources.dart';
 export 'src/telemetry/telemetry_config.dart';
 export 'src/telemetry/telemetry_navigator_observer.dart';
 export 'src/thunderid_client.dart';
+export 'src/widgets/account/active_sessions.dart';
 export 'src/widgets/account/change_credential.dart';
 export 'src/widgets/account/personal_agent_details.dart';
 export 'src/widgets/account/personal_agent_list.dart';

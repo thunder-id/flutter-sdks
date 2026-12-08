@@ -18,6 +18,7 @@ import 'models/attribute_verification.dart';
 import 'models/backend.dart';
 import 'models/flow_models.dart';
 import 'models/http_request.dart';
+import 'models/managed_session.dart';
 import 'models/management/agent.dart';
 import 'models/management/json_reader.dart';
 import 'models/management/management_page.dart';
@@ -599,6 +600,50 @@ class ThunderIDClient {
     _refuseOnBackend('suspendAllMeAgents');
     _requireBaseUrl('suspendAllMeAgents');
     return SuspendAllMeAgentsResponse.fromJson(readMap(await _channel.invokeMap('suspendAllMeAgents')));
+  }
+
+  // ── Active sessions ─────────────────────────────────────────────────────
+
+  // The `/users/me/sessions` calls are the signed-in user's own requests, so the native SDK sends
+  // them with the user's token, like the other `/users/me` calls, and encodes the session ID as a
+  // path segment. It refuses a blank session ID with [ThunderIDErrorCode.invalidInput] before any
+  // request, and maps a 403 to [ThunderIDErrorCode.forbidden].
+
+  /// A page of the signed-in user's live sessions, most recently active first, from
+  /// `GET /users/me/sessions`. The session that issued the access token has
+  /// [ManagedSession.isCurrent] set.
+  Future<ManagedSessionListResponse> getMeSessions({int? limit, int? offset}) async {
+    _requireInitialized();
+    _refuseOnBackend('getMeSessions');
+    _requireBaseUrl('getMeSessions');
+    final result = await _channel.invokeMap('getMeSessions', {
+      if (limit != null) 'limit': limit,
+      if (offset != null) 'offset': offset,
+    });
+    return ManagedSessionListResponse.fromJson(readMap(result));
+  }
+
+  /// Revokes one of the signed-in user's sessions, signing it out, through
+  /// `DELETE /users/me/sessions/{id}`. A session the user doesn't have is left as it is, and the
+  /// response then holds no sessions.
+  Future<ManagedSessionRevocationResponse> revokeMeSession(String sessionId) async {
+    _requireInitialized();
+    _refuseOnBackend('revokeMeSession');
+    _requireBaseUrl('revokeMeSession');
+    final result = await _channel.invokeMap('revokeMeSession', {'sessionId': sessionId});
+    return ManagedSessionRevocationResponse.fromJson(readMap(result));
+  }
+
+  /// Revokes the signed-in user's sessions, through `DELETE /users/me/sessions`. With
+  /// [excludeCurrent] the session that issued the access token is kept, so the user stays signed
+  /// in; the server refuses that when the token identifies no session. Without it, the current
+  /// session is revoked too, which ends the token this call was made with.
+  Future<ManagedSessionRevocationResponse> revokeMeSessions({bool excludeCurrent = false}) async {
+    _requireInitialized();
+    _refuseOnBackend('revokeMeSessions');
+    _requireBaseUrl('revokeMeSessions');
+    final result = await _channel.invokeMap('revokeMeSessions', {'excludeCurrent': excludeCurrent});
+    return ManagedSessionRevocationResponse.fromJson(readMap(result));
   }
 
   // ── Flow Meta ─────────────────────────────────────────────────────────────
