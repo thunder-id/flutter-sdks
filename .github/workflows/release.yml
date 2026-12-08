@@ -1,55 +1,95 @@
-# Entrypoint workflow for releasing the Flutter SDK.
+# Releases the ThunderID Flutter SDK through a release pull request.
+#
+# On every push to main, next, or a maintenance branch (`<major>.x`, `<major>.<minor>.x`):
+#
+#   1. publish     If the version in the version files has no tag yet, which only happens once a release pull
+#                  request is merged (see release-pr-check.yml), it runs the checks, tags the version
+#                  and creates a GitHub release with its CHANGELOG entry.
+#   2. release-pr  Works out the next release from the pull requests merged since the last tag, and opens or
+#                  updates the release pull request, from `release/<branch>` in the bot's fork, with the new version and CHANGELOG entry. Each pull
+#                  request's label sets the bump: `breaking change` is a major, `Type/New Feature` a minor,
+#                  `Type/Bug` and `Type/Improvement` a patch, and `skip-changelog` releases nothing.
+#
+# Run it by hand on one of those branches to retry a failed publish, or to refresh the release pull request after
+# changing a label. A retry publishes the commit that set the version, never a later commit on the branch.
+#
+# Branch rules (.github/scripts/release.mjs):
+#   main            Any bump, stable versions. When next is merged in for a major, the next release is the stable
+#                   version (2.0.0-next.4 to 2.0.0).
+#   next            Main plus the work for the next major, kept in step with main by sync-next.yml. Any bump, and
+#                   every version is a prerelease (v2.0.0-next.0, -next.1, ...).
+#   <major>.x       Patches and minors on that major.
+#   <maj>.<min>.x   Patches on that minor.
+# Maintenance branches are created by create-maintenance-branch.yml. A release from an older line, and a prerelease,
+# never becomes the repository's latest GitHub release.
 
 name: 🚀 Release
 
 on:
+  push:
+    branches:
+      - main
+      - next
+      - '[0-9]+.x'
+      - '[0-9]+.[0-9]+.x'
   workflow_dispatch:
-    inputs:
-      bump_type:
-        description: 'Version bump type'
-        required: true
-        type: choice
-        options:
-          - patch
-          - minor
-          - major
-        default: patch
 
-      confirm_major:
-        description: 'Check to confirm intentional major bump (required when bump_type is major)'
-        required: false
-        type: boolean
-        default: false
+# Runs for a branch go one at a time. `queue: max` keeps every waiting run: the default keeps only the newest, and a
+# run for an older push that joins last would replace the run for a merged release pull request.
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+  queue: max
 
 permissions:
-  contents: write
+  contents: read
 
 env:
-  RELEASE_GIT_USER_NAME: "thunderid[bot]"
-  RELEASE_GIT_USER_EMAIL: "thunderid[bot]@users.noreply.thunderid.dev"
+  # The automation bot (THUNDERID_AUTOMATION_BOT), as its GitHub no-reply address, so its commits pass the DCO check.
+  RELEASE_GIT_USER_NAME: "thunder-automation-bot"
+  RELEASE_GIT_USER_EMAIL: "272109929+thunder-automation-bot@users.noreply.github.com"
 
 jobs:
-  validate:
-    name: ✅ Validate Inputs
+  pending:
+    name: 🔍 Find the Unpublished Version
     runs-on: ubuntu-latest
+    outputs:
+      pending: ${{ steps.pending.outputs.pending }}
     steps:
-      - name: Guard against accidental major bump
-        if: github.event.inputs.bump_type == 'major' && github.event.inputs.confirm_major != 'true'
+      # The push trigger lists the branches; a manual run could pick any branch, including a release pull request's.
+      - name: 🌿 Check the Branch
+        env:
+          BRANCH: ${{ github.ref_name }}
         run: |
-          echo "❌ bump_type is 'major' but confirm_major is not checked. Enable confirm_major to proceed."
-          exit 1
+          if [[ ! "$BRANCH" =~ ^(main|next|[0-9]+\.x|[0-9]+\.[0-9]+\.x)$ ]]; then
+            echo "::error::Releases run only from main, next and maintenance branches, not $BRANCH."
+            exit 1
+          fi
 
-  release:
-    name: 🤖 Release flutter
-    needs: [validate]
-    if: needs.validate.result == 'success'
+      - name: 📥 Checkout Code
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: 🔍 Find a Version Without a Tag or a GitHub Release
+        id: pending
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/scripts/release.mjs pending
+
+  verify:
+    name: ✅ Verify
+    needs: [pending]
+    if: needs.pending.outputs.pending != '[]'
     runs-on: ubuntu-latest
     steps:
       - name: 📥 Checkout Code
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
-          token: ${{ secrets.THUNDERID_AUTOMATION_BOT }}
-          fetch-depth: 0
+          persist-credentials: false
+          ref: ${{ fromJSON(needs.pending.outputs.pending)[0].sha }}
+
 
       - name: 🐦 Set up Flutter
         uses: subosito/flutter-action@4cab68ce0f1c7c924f688bff4792e044f1aeb30c # v2
@@ -69,78 +109,104 @@ jobs:
       - name: 🧪 Run Tests
         run: flutter test
 
-      - name: 🏷️ Bump Version
-        id: bump
-        run: |
-          current=$(grep -m1 '^version: ' pubspec.yaml | sed -E 's/version: (.*)/\1/')
-          IFS='.' read -r major minor patch <<< "$current"
-          case "${{ github.event.inputs.bump_type }}" in
-            major) major=$((major + 1)); minor=0; patch=0 ;;
-            minor) minor=$((minor + 1)); patch=0 ;;
-            patch) patch=$((patch + 1)) ;;
-          esac
-          new_version="$major.$minor.$patch"
-          sed -i "s/^version: $current/version: $new_version/" pubspec.yaml
-          sed -i "s/s.version          = '.*'/s.version          = '$new_version'/" ios/thunderid_flutter.podspec
-          sed -i "s/^version '.*'/version '$new_version'/" android/build.gradle
-          echo "version=$new_version" >> "$GITHUB_OUTPUT"
+  publish:
+    name: 📦 Publish
+    needs: [pending, verify]
+    if: needs.pending.outputs.pending != '[]'
+    runs-on: ubuntu-latest
+    # One publish at a time across all branches, so a maintenance release and a main release never decide which is
+    # the latest at the same time. `queue: max` keeps every waiting publish; the default keeps only the newest.
+    concurrency:
+      group: release-publish
+      cancel-in-progress: false
+      queue: max
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ fromJSON(needs.pending.outputs.pending)[0].tag }}
+      VERSION: ${{ fromJSON(needs.pending.outputs.pending)[0].version }}
+      TITLE: ${{ fromJSON(needs.pending.outputs.pending)[0].title }}
+      PRERELEASE: ${{ fromJSON(needs.pending.outputs.pending)[0].prerelease }}
+      SHA: ${{ fromJSON(needs.pending.outputs.pending)[0].sha }}
+    steps:
+      # The commit that set the version, as verified, not the branch tip.
+      - name: 📥 Checkout Code
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          token: ${{ secrets.THUNDERID_AUTOMATION_BOT }}
+          fetch-depth: 0
+          ref: ${{ fromJSON(needs.pending.outputs.pending)[0].sha }}
 
-      # The CHANGELOG entry is GitHub's generated release notes for the new version: the pull
-      # requests merged since the latest release, grouped by their `Type/*` label as configured in
-      # .github/release.yml (pr-label-check.yml makes every pull request carry one). The GitHub
-      # release below uses the same notes.
-      - name: 📝 Update CHANGELOG
+      # Pushed with the automation bot's token, so it starts publish.yml, which publishes the tag to pub.dev.
+      - name: 🏷️ Tag
+        run: |
+          set -euo pipefail
+          if git rev-parse -q --verify "refs/tags/$TAG" > /dev/null; then
+            # A retry finds its own tag. A tag on another commit is another branch's release of the same version:
+            # this one is not published, and the next run moves the release pull request to a free version.
+            if [ "$(git rev-parse "refs/tags/$TAG^{commit}")" != "$SHA" ]; then
+              echo "::error::$TAG is already released from another commit, so $SHA is not published under it."
+              exit 1
+            fi
+            echo "⏭️ $TAG already exists."
+          else
+            git tag "$TAG" "$SHA"
+            git push origin "$TAG"
+          fi
+
+      - name: 🚀 Create the GitHub Release
         env:
           GH_TOKEN: ${{ secrets.THUNDERID_AUTOMATION_BOT }}
-          VERSION: ${{ steps.bump.outputs.version }}
-          RELEASE_REF: ${{ github.ref_name }}
         run: |
-          # The previous release, set explicitly: left out, GitHub guesses it and can skip one.
-          args=(-f "tag_name=v${VERSION}" -f "target_commitish=${RELEASE_REF}")
-          previous=$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name 2>/dev/null || true)
-          if [ -n "$previous" ]; then args+=(-f "previous_tag_name=${previous}"); fi
-          notes=$(gh api "repos/${GITHUB_REPOSITORY}/releases/generate-notes" "${args[@]}" --jq .body)
-          # The GitHub release uses the notes as they are.
-          printf '%s\n' "$notes" > "$RUNNER_TEMP/release-notes.md"
-          {
-            echo "## ${VERSION}"
-            echo
-            # Keep the sections and the compare link; drop the generator comment, the top-level
-            # "What's Changed" heading and the "New Contributors" section.
-            awk '
-              /^<!--/ { next }
-              /^## What.s Changed/ { next }
-              /^## New Contributors/ { skip = 1; next }
-              /^\*\*Full Changelog\*\*/ { skip = 0 }
-              !skip
-            ' <<< "$notes" | sed -e '/./,$!d'
-            echo
-            if [ -f CHANGELOG.md ]; then cat CHANGELOG.md; fi
-          } > CHANGELOG.md.new
-          mv CHANGELOG.md.new CHANGELOG.md
+          set -euo pipefail
+          if gh release view "$TAG" --json tagName > /dev/null 2>&1; then
+            echo "⏭️ $TAG already has a GitHub release."
+            exit 0
+          fi
+          # The release tooling from this workflow's revision: a version set before it existed has none at its commit.
+          # The CHANGELOG stays the released commit's.
+          git checkout "$GITHUB_SHA" -- .github/scripts/release.mjs .github/release.json
+          node .github/scripts/release.mjs notes "$VERSION" > "$RUNNER_TEMP/notes.md"
+          # Decided now, inside the publish slot, from the tags as they are: another branch may have released since.
+          git fetch --tags --force origin
+          latest=$(node .github/scripts/release.mjs latest "$VERSION")
+          args=(--title "$TITLE v$VERSION" --notes-file "$RUNNER_TEMP/notes.md" --verify-tag)
+          [ "$PRERELEASE" = true ] && args+=(--prerelease)
+          [ "$latest" = true ] && args+=(--latest) || args+=(--latest=false)
+          gh release create "$TAG" "${args[@]}"
 
-      - name: 📤 Commit, Tag & Push
-        env:
-          RELEASE_REF: ${{ github.ref_name }}
-        run: |
-          git config user.name "${{ env.RELEASE_GIT_USER_NAME }}"
-          git config user.email "${{ env.RELEASE_GIT_USER_EMAIL }}"
-          git add pubspec.yaml ios/thunderid_flutter.podspec android/build.gradle CHANGELOG.md
-          git diff --cached --quiet || git commit -m "[Release] flutter v${{ steps.bump.outputs.version }}"
-          for i in $(seq 1 5); do
-            git pull --rebase --autostash origin "$RELEASE_REF"
-            git push origin HEAD:"$RELEASE_REF" && break
-            [ "$i" -eq 5 ] && exit 1
-            sleep $((i * 3))
-          done
-          git tag "v${{ steps.bump.outputs.version }}"
-          git push origin "v${{ steps.bump.outputs.version }}"
+  release-pr:
+    name: 📝 Update the Release Pull Request
+    needs: [pending, publish]
+    # Only once the merged release is out: with a version still to publish (say the checks failed), the next release
+    # would be worked out from a version that was never published.
+    if: ${{ !cancelled() && needs.pending.result == 'success' && (needs.pending.outputs.pending == '[]' || needs.publish.result == 'success') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      # The branch as it is now, not the commit that started this run: a re-run of an old run then cannot close or
+      # roll back a release pull request a later run opened.
+      - name: 📥 Checkout Code
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          token: ${{ secrets.THUNDERID_AUTOMATION_BOT }}
+          fetch-depth: 0
+          ref: ${{ github.ref_name }}
 
-      - name: 🚀 Create GitHub Release
+      - name: 🏷️ Fetch New Tags
+        run: git fetch --tags --force origin
+
+      - name: 🍴 Find the Bot's Fork
+        id: fork
+        uses: ./.github/actions/bot-fork
+        with:
+          token: ${{ secrets.THUNDERID_AUTOMATION_BOT }}
+
+      # From `release/<branch>` in the bot's fork, force-pushed on every run, so the same pull request is updated.
+      - name: 📝 Open or Update the Release Pull Request
         env:
           GH_TOKEN: ${{ secrets.THUNDERID_AUTOMATION_BOT }}
-          VERSION: ${{ steps.bump.outputs.version }}
-        run: |
-          gh release create "v${VERSION}" \
-            --title "ThunderID Flutter SDK v${VERSION}" \
-            --notes-file "$RUNNER_TEMP/release-notes.md"
+          RELEASE_FORK: ${{ steps.fork.outputs.fork }}
+        run: node .github/scripts/release.mjs pr

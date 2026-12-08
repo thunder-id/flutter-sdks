@@ -1,0 +1,216 @@
+# Keeps `next` in step with main. `next` is main plus the work for the next major, released as `next` prereleases
+# (see release.yml), so every fix and feature merged to main has to reach it too.
+#
+# After every successful release run on main (so main's new version is already tagged), this brings `sync/main-to-next` up to
+# date with next and then with main, and opens or updates a pull request from it to next. The branch is in the
+# automation bot's fork (.github/actions/bot-fork), because branches in this repository cannot be updated. Both branches release, so
+# both change the version and CHANGELOG.md; those are resolved here (.gitattributes): the version files keep the
+# higher of the two versions, and CHANGELOG.md keeps both branches' entries. Any other conflict is committed with its
+# markers and the pull request stays a draft, with a warning, until no markers are left on `sync/main-to-next`.
+# A conflict git leaves without markers (a file one branch deleted and the other changed, a binary file) is listed
+# in SYNC_CONFLICTS.md on the branch; delete that file once they are resolved. Resolve them there; later runs merge
+# on top of that work, and never overwrite a push made while they run.
+#
+# Merge the pull request with a merge commit, never squash it: next has to contain main's commits, or the next sync
+# conflicts again and next's release pull request lists main's changes a second time.
+#
+# Does nothing until a `next` branch exists. Create it from main when the work for the next major starts.
+#
+# Uses:
+#   OS: ubuntu-latest
+
+name: 🔀 Sync Next
+
+on:
+  workflow_run:
+    workflows: ["🚀 Release"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: sync-next
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  NEXT_BRANCH: next
+  SYNC_BRANCH: sync/main-to-next
+  # The automation bot (THUNDERID_AUTOMATION_BOT), as its GitHub no-reply address, so its commits pass the DCO check.
+  RELEASE_GIT_USER_NAME: "thunder-automation-bot"
+  RELEASE_GIT_USER_EMAIL: "272109929+thunder-automation-bot@users.noreply.github.com"
+
+jobs:
+  sync:
+    name: 🔀 Merge main into next
+    # A failed release leaves main's new version untagged, and the sync pull request could not be merged yet. Run it
+    # by hand to sync anyway.
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ secrets.THUNDERID_AUTOMATION_BOT }}
+    steps:
+      - name: 📥 Checkout Code
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          token: ${{ secrets.THUNDERID_AUTOMATION_BOT }}
+          fetch-depth: 0
+
+      - name: 🔍 Check for next
+        id: next
+        run: |
+          # `--exit-code` exits 2 when the branch is missing; anything else non-zero is a failed query.
+          status=0
+          git ls-remote --exit-code --heads origin "refs/heads/$NEXT_BRANCH" > /dev/null || status=$?
+          case "$status" in
+            0) echo "exists=true" >> "$GITHUB_OUTPUT" ;;
+            2)
+              echo "⏭️ There is no $NEXT_BRANCH branch."
+              echo "exists=false" >> "$GITHUB_OUTPUT"
+              ;;
+            *)
+              echo "❌ Could not query origin for $NEXT_BRANCH (git ls-remote exited $status)."
+              exit 1
+              ;;
+          esac
+
+      - name: 🍴 Find the Bot's Fork
+        id: fork
+        if: steps.next.outputs.exists == 'true'
+        uses: ./.github/actions/bot-fork
+        with:
+          token: ${{ secrets.THUNDERID_AUTOMATION_BOT }}
+
+      - name: 🔀 Merge and open the pull request
+        if: steps.next.outputs.exists == 'true'
+        env:
+          FORK: ${{ steps.fork.outputs.fork }}
+          OWNER: ${{ steps.fork.outputs.owner }}
+        run: |
+          set -euo pipefail
+          fork_url="https://github.com/$FORK.git"
+          git fetch -q origin main "$NEXT_BRANCH"
+          main=$(git rev-parse origin/main)
+          next=$(git rev-parse "origin/$NEXT_BRANCH")
+
+          # The merge driver runs from main's copy, whatever next has.
+          tools="$RUNNER_TEMP/release-tools"
+          mkdir -p "$tools/.github/scripts"
+          cp .github/scripts/release.mjs "$tools/.github/scripts/"
+          cp .github/release.json "$tools/.github/"
+          git config user.name "$RELEASE_GIT_USER_NAME"
+          git config user.email "$RELEASE_GIT_USER_EMAIL"
+          # Paths as they are, not quoted and escaped, in SYNC_CONFLICTS.md and the pull request.
+          git config core.quotePath false
+          git config merge.release-version.driver "node $tools/.github/scripts/release.mjs merge %O %A %B %P"
+
+          pr=$(gh pr list --head "$SYNC_BRANCH" --base "$NEXT_BRANCH" --state open --json number,headRepositoryOwner \
+            --jq "[.[] | select(.headRepositoryOwner.login == \"$OWNER\")][0].number // empty")
+          # What the fork's branch points at now (empty if it does not exist). Every push below is refused if someone
+          # pushed to it after this, such as a conflict fix.
+          remote=$(git ls-remote "$fork_url" "refs/heads/$SYNC_BRANCH" | cut -f1)
+          if [ -n "$remote" ]; then
+            git fetch -q "$fork_url" "$SYNC_BRANCH"
+            remote=$(git rev-parse FETCH_HEAD)
+          fi
+          # The fork's branch is built on while a pull request is open, or while it has work next does not (a conflict
+          # fix pushed after a run that could not open the pull request). Otherwise it is left from a merged sync.
+          if [ -n "$remote" ] && { [ -n "$pr" ] || ! git merge-base --is-ancestor "$remote" "$next"; }; then
+            git checkout -q -B "$SYNC_BRANCH" "$remote"
+          else
+            git checkout -q -B "$SYNC_BRANCH" "$next"
+          fi
+          # Merge with main's .gitattributes, in case next's is older.
+          git show "$main:.gitattributes" > .git/info/attributes
+
+          # Up to date already: nothing to merge or push, but an open pull request still gets its warning and draft
+          # state, in case the run that pushed this stopped before setting them.
+          up_to_date=false
+          if git merge-base --is-ancestor "$main" HEAD && git merge-base --is-ancestor "$next" HEAD; then
+            echo "✅ $SYNC_BRANCH already has main ($main) and $NEXT_BRANCH ($next)."
+            # Nothing on top of next: there is nothing to propose.
+            [ -z "$pr" ] && [ "$(git rev-parse HEAD)" = "$next" ] && exit 0
+            up_to_date=true
+          fi
+
+          # Merges one branch in. Version and CHANGELOG conflicts are resolved; others keep their markers. A conflict
+          # with no markers to find later (modify/delete, binary) is listed in SYNC_CONFLICTS.md.
+          merge_in() {
+            local ref=$1 message=$2 unresolved file
+            git merge-base --is-ancestor "$ref" HEAD && return 0
+            if ! git merge --no-ff --no-edit -m "$message" "$ref"; then
+              unresolved=$(git diff --name-only --diff-filter=U)
+              if [ -n "$unresolved" ]; then
+                echo "⚠️ Conflicts with $ref to resolve by hand:"
+                echo "$unresolved"
+                while read -r file; do
+                  if [ ! -f "$file" ] || ! grep -qE '^(<<<<<<<|>>>>>>>)( |$)' "$file"; then
+                    [ -f SYNC_CONFLICTS.md ] || printf '%s\n\n' "Conflicts from syncing main into $NEXT_BRANCH that have no markers. Resolve each, then delete this file." > SYNC_CONFLICTS.md
+                    echo "- \`$file\` (merging $ref)" >> SYNC_CONFLICTS.md
+                  fi
+                done <<< "$unresolved"
+                git add -A
+              fi
+              git -c core.editor=true commit --no-edit
+            fi
+          }
+          # next first, so the pull request is never based on an old next, then main.
+          if [ "$up_to_date" = false ]; then
+            merge_in "$next" "Update $SYNC_BRANCH with $NEXT_BRANCH"
+            merge_in "$main" "Sync main into $NEXT_BRANCH"
+          fi
+
+          # Markers left on the branch, from this run or an earlier one not yet resolved.
+          markers=$(git grep -lE '^(<<<<<<<|>>>>>>>)( |$)' HEAD -- . | sed 's/^HEAD://' || true)
+          if git cat-file -e HEAD:SYNC_CONFLICTS.md 2> /dev/null; then
+            markers=$(printf '%s\n%s' "$markers" "SYNC_CONFLICTS.md (conflicts without markers)" | sed '/^$/d')
+          fi
+          conflicted=false
+          [ -n "$markers" ] && conflicted=true
+
+          # `merge=union` can join two CHANGELOG entries without the blank line between them. Also on a branch that is
+          # already up to date, whose conflicts someone resolved after the merge that left it untidy.
+          tidied=false
+          if [ "$conflicted" = false ]; then
+            RELEASE_ROOT="$PWD" node "$tools/.github/scripts/release.mjs" tidy
+            [ -f CHANGELOG.md ] && git add CHANGELOG.md
+            if ! git diff --cached --quiet; then
+              git commit -q -s -m "Tidy CHANGELOG.md after syncing main into $NEXT_BRANCH"
+              tidied=true
+            fi
+          fi
+
+          # An open pull request is a draft before conflicts reach it, so it is never ready with them.
+          if [ -n "$pr" ] && [ "$conflicted" = true ] && [ "$(gh pr view "$pr" --json isDraft --jq .isDraft)" != true ]; then
+            gh pr ready "$pr" --undo
+          fi
+          if [ "$up_to_date" = false ] || [ "$tidied" = true ]; then
+            git push "--force-with-lease=refs/heads/$SYNC_BRANCH:$remote" "$fork_url" "HEAD:refs/heads/$SYNC_BRANCH"
+          fi
+
+          body_file="$RUNNER_TEMP/body.md"
+          {
+            echo "Brings \`main\` (\`${main:0:8}\`) into \`$NEXT_BRANCH\`. Updated after every release run on \`main\` by sync-next.yml."
+            echo ""
+            echo "The version files keep the higher of the two versions, and CHANGELOG.md keeps both branches' entries. Merge this with a **merge commit**, not a squash, so \`$NEXT_BRANCH\` contains \`main\`'s commits."
+            if [ "$conflicted" = true ]; then
+              echo ""
+              echo "> [!WARNING]"
+              echo "> These files still have conflict markers. Resolve them on \`$SYNC_BRANCH\`, then mark this pull request ready:"
+              echo ">"
+              while read -r file; do echo "> - \`$file\`"; done <<< "$markers"
+            fi
+          } > "$body_file"
+
+          if [ -n "$pr" ]; then
+            gh pr edit "$pr" --body-file "$body_file"
+          else
+            args=(--base "$NEXT_BRANCH" --head "$OWNER:$SYNC_BRANCH" --title "Sync main into $NEXT_BRANCH" --body-file "$body_file" --label skip-changelog)
+            [ "$conflicted" = true ] && args+=(--draft)
+            gh pr create "${args[@]}"
+          fi

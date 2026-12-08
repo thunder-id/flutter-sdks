@@ -1,0 +1,34 @@
+{
+  "title": "ThunderID Flutter SDK",
+  "releaseName": "ThunderID Flutter SDKs",
+  "repository": "thunder-id/flutter-sdks",
+  "tagPrefix": "v",
+  "publishes": "pub.dev",
+  "versionFiles": [
+    {
+      "path": "pubspec.yaml",
+      "pattern": "^(version: )([^\\s#]+)()"
+    },
+    {
+      "path": "ios/thunderid_flutter.podspec",
+      "pattern": "^(\\s*s\\.version\\s*=\\s*')([^']+)(')"
+    },
+    {
+      "path": "android/build.gradle",
+      "pattern": "^(version ')([^']+)(')"
+    }
+  ],
+  "ignore": [
+    ".github",
+    ".agent",
+    ".claude",
+    ".coderabbit.yaml",
+    ".gitattributes",
+    "AGENTS.md",
+    "CLAUDE.md",
+    "CHANGELOG.md",
+    "playground",
+    "test",
+    "tests"
+  ]
+}

@@ -1,0 +1,106 @@
+# Guards the release pull request flow (see release.yml).
+#
+#   versions        Only a release pull request (`release/<base>` from the automation bot's fork) may change the version or
+#                   CHANGELOG.md. Anything else would be released on merge without a release pull request. Merges
+#                   between released branches carry versions that were already released, so they may too:
+#                   `sync/main-to-next` into next (sync-next.yml), and next into main for a major.
+#   major-approval  A pull request that moves the SDK to a new major (1.4.0 to 2.0.0-next.0, or 2.0.0-next.4 to
+#                   2.0.0) needs two approvals. It is worked out from the versions in the pull request, so renaming
+#                   the pull request does not change it. Only approvals of the pull request's current commit count:
+#                   the release pull request is force-pushed whenever the release changes.
+#
+# Both jobs run the workflow and script from the pull request, as every pull_request check does: a pull request that
+# changes them changes its own check. Changes under .github/ are guarded by review, not by this check.
+#
+# Uses:
+#   OS: ubuntu-latest
+
+name: "🔎 Release Check"
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, edited, ready_for_review]
+  pull_request_review:
+    types: [submitted, dismissed]
+  merge_group:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  versions:
+    name: "🔒 Versions Change Only in a Release"
+    runs-on: ubuntu-latest
+    steps:
+      - name: Skip for merge queue
+        if: github.event_name == 'merge_group'
+        run: echo "Checked on the pull request."
+
+      - name: 📥 Checkout Code
+        if: github.event_name != 'merge_group'
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: 🔒 Check the Version and CHANGELOG
+        if: github.event_name != 'merge_group'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          SAME_REPO: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+          HEAD_OWNER: ${{ github.event.pull_request.head.repo.owner.login }}
+        run: node .github/scripts/release.mjs check "$BASE_SHA"
+
+  major-approval:
+    name: "⚠️ Major Release Needs Two Approvals"
+    runs-on: ubuntu-latest
+    steps:
+      - name: 📥 Checkout Code
+        if: github.event_name != 'merge_group'
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: 🔍 Find a New Major
+        id: majors
+        if: github.event_name != 'merge_group'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: node .github/scripts/release.mjs majors "$BASE_SHA"
+
+      - name: Check approvals
+        if: github.event_name != 'merge_group'
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          MAJORS: ${{ steps.majors.outputs.majors }}
+        with:
+          script: |
+            const majors = JSON.parse(process.env.MAJORS || '[]');
+            if (majors.length === 0) {
+              core.info('The SDK does not move to a new major.');
+              return;
+            }
+            core.info(`New major: ${majors.join(', ')}`);
+
+            const reviews = await github.paginate(github.rest.pulls.listReviews, {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              pull_number: context.payload.pull_request.number,
+            });
+            const head = context.payload.pull_request.head.sha;
+            const latest = new Map();
+            for (const review of reviews) {
+              if (review.user && review.state !== 'COMMENTED') {
+                latest.set(review.user.login, review.commit_id === head ? review.state : 'STALE');
+              }
+            }
+            const approvals = [...latest.values()].filter((state) => state === 'APPROVED').length;
+            if (approvals < 2) {
+              core.setFailed(`This release is a major version. It has ${approvals} approval(s) and needs 2.`);
+            } else {
+              core.info(`Major release approved by ${approvals} reviewers.`);
+            }

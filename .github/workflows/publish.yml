@@ -1,4 +1,5 @@
-# Publishes to pub.dev whenever a version tag is pushed (by release.yml, or manually).
+# Publishes to pub.dev whenever a version tag is pushed (by release.yml when a release pull request is merged, or
+# manually).
 # Must be triggered by a tag push — pub.dev's trusted-publishing OIDC check rejects any
 # other ref type (e.g. workflow_dispatch on a branch), per
 # https://dart.dev/tools/pub/automated-publishing.
@@ -16,6 +17,7 @@ on:
   push:
     tags:
       - 'v[0-9]+.[0-9]+.[0-9]+' # tag pattern configured on pub.dev: 'v{{version}}'
+      - 'v[0-9]+.[0-9]+.[0-9]+-*' # prereleases from the next branch (v2.0.0-next.0)
 
 jobs:
   publish:

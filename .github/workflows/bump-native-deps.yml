@@ -18,8 +18,9 @@ permissions:
   pull-requests: write
 
 env:
-  RELEASE_GIT_USER_NAME: "thunderid[bot]"
-  RELEASE_GIT_USER_EMAIL: "thunderid[bot]@users.noreply.thunderid.dev"
+  # The automation bot (THUNDERID_AUTOMATION_BOT), as its GitHub no-reply address, so its commits pass the DCO check.
+  RELEASE_GIT_USER_NAME: "thunder-automation-bot"
+  RELEASE_GIT_USER_EMAIL: "272109929+thunder-automation-bot@users.noreply.github.com"
 
 jobs:
   bump:
@@ -70,29 +71,44 @@ jobs:
             echo "EOF"
           } >> "$GITHUB_OUTPUT"
 
+      # The branch goes to the bot's fork: branches in this repository cannot be updated once pushed, and this one is
+      # force-pushed on every run that finds a new version.
+      - name: 🍴 Find the Bot's Fork
+        id: fork
+        if: steps.apply.outcome == 'success'
+        uses: ./.github/actions/bot-fork
+        with:
+          token: ${{ secrets.THUNDERID_AUTOMATION_BOT }}
+
       - name: 📤 Commit & Open PR
         if: steps.apply.outcome == 'success'
         env:
           GH_TOKEN: ${{ secrets.THUNDERID_AUTOMATION_BOT }}
+          FORK: ${{ steps.fork.outputs.fork }}
+          OWNER: ${{ steps.fork.outputs.owner }}
+          SUMMARY: ${{ steps.apply.outputs.summary }}
+          BASE: ${{ github.event.repository.default_branch }}
         run: |
-          git config user.name "${{ env.RELEASE_GIT_USER_NAME }}"
-          git config user.email "${{ env.RELEASE_GIT_USER_EMAIL }}"
+          set -euo pipefail
+          git config user.name "$RELEASE_GIT_USER_NAME"
+          git config user.email "$RELEASE_GIT_USER_EMAIL"
 
           branch="chore/bump-native-deps"
           git checkout -B "$branch"
           git add ios/thunderid_flutter.podspec ios/thunderid_flutter/Package.swift android/build.gradle
           git commit -s -m "Bump native SDK dependencies"
-          git push --force origin "$branch"
+          git push --force "https://github.com/$FORK.git" "HEAD:refs/heads/$branch"
 
-          existing_pr=$(gh pr list --head "$branch" --base "${{ github.event.repository.default_branch }}" --state open --json number --jq '.[0].number')
+          existing_pr=$(gh pr list --head "$branch" --base "$BASE" --state open --json number,headRepositoryOwner \
+            --jq "[.[] | select(.headRepositoryOwner.login == \"$OWNER\")][0].number // empty")
 
           if [ -n "$existing_pr" ]; then
-            gh pr edit "$existing_pr" --body "${{ steps.apply.outputs.summary }}"
+            gh pr edit "$existing_pr" --body "$SUMMARY"
           else
             gh pr create \
               --title "Bump native SDK dependencies" \
-              --body "${{ steps.apply.outputs.summary }}" \
-              --base "${{ github.event.repository.default_branch }}" \
-              --head "$branch" \
+              --body "$SUMMARY" \
+              --base "$BASE" \
+              --head "$OWNER:$branch" \
               --label "Type/Improvement"
           fi

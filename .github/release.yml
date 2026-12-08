@@ -3,12 +3,9 @@
 # Every pull request carries one of these labels, or `skip-changelog` (see workflows/pr-label-check.yml).
 
 changelog:
-  exclude:
-    labels:
-      - skip-changelog
-    authors:
-      - dependabot
-      - copilot
+  # Nothing is excluded here, by label or by author: the release script keeps exactly the pull requests that set the
+  # version bump, and a type label wins over `skip-changelog` (.github/scripts/release.mjs). An exclusion here would
+  # drop a pull request that sets the bump, such as a labelled dependency update, from its own release notes.
   categories:
     - title: ⚠️ Breaking Changes
       labels:
