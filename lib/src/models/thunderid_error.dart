@@ -276,7 +276,8 @@ class AdministrationFlowError extends IAMException {
   /// `{operation}-NotConfiguredError-001` (a flow-only operation, such as `suspendUser`, has no
   /// flow configured), and `sendUserAttributeVerification-FlowError-001` and
   /// `sendUserAttributeVerification-UnexpectedStateError-001` (the verification flow failed
-  /// without a step code, or reported no sent link).
+  /// without a step code, or reported no sent link), and `sendUserCredentialReset-FlowError-001`
+  /// and `sendUserCredentialReset-UnexpectedStateError-001` (the same for the credential reset flow).
   final String flowCode;
 
   /// The error of the step that refused, when one did; empty otherwise.

@@ -110,6 +110,7 @@ const Map<String, String> thunderDefaultStrings = {
   'admin.common.status.active': 'Active',
   'admin.common.status.locked': 'Locked',
   'admin.common.status.suspended': 'Suspended',
+  'admin.common.status.expired': 'Expired',
   'admin.common.lifecycle.suspend': 'Suspend',
   'admin.common.lifecycle.unsuspend': 'Unsuspend',
   'admin.common.lifecycle.unlock': 'Unlock',
@@ -182,6 +183,15 @@ const Map<String, String> thunderDefaultStrings = {
   'admin.users.details.verification.sent_generic': 'Verification link sent.',
   'admin.users.details.verification.error': 'Could not send the verification link. Please try again.',
   'admin.users.details.verification.load_error': 'The verification settings could not be loaded.',
+  'admin.users.details.credentials': 'Credentials',
+  'admin.users.details.credentials.reset': 'Send reset link',
+  'admin.users.details.credentials.reset_confirm':
+      'Send {name} a reset link for {credential}? The current value stops working as soon as the link is sent.',
+  'admin.users.details.credentials.sent':
+      'Reset link sent for {credential}. The current value no longer works until the user sets a new one.',
+  'admin.users.details.credentials.error': 'Could not send the reset link. Please try again.',
+  'admin.users.details.credentials.held': "A reset link can't be sent while the account is suspended or expired.",
+  'admin.users.details.credentials.load_error': 'The credential reset settings could not be loaded.',
   'admin.groups.list.title': 'Groups',
   'admin.groups.list.columns.name': 'Name',
   'admin.groups.list.columns.description': 'Description',

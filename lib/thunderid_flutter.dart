@@ -32,6 +32,7 @@ export 'src/management/sharing.dart';
 export 'src/management/thunderid_management_client.dart';
 export 'src/management/translations.dart';
 export 'src/management/user_attribute_verification.dart';
+export 'src/management/user_credential_reset.dart';
 export 'src/management/variables.dart';
 export 'src/models/attribute_verification.dart';
 export 'src/models/backend.dart';

@@ -54,7 +54,7 @@ from `toManagementErrorMessage()`. Detail stories (`UserDetails`, `GroupMembers`
 use the row you last selected in the matching Connected list story. `UserDetails` also has **Verification link sent**
 and **Email verified** stories, which pass a sample user type schema; with `attributeVerification` on, its Connected
 story reads the user's type and sends a real verification link for an email-typed attribute, provided the server
-configures `adminAttributeVerificationFlow`. Create stories use the
+configures `adminAttributeVerificationFlow`. Its **Credential reset link sent** and **Credential reset held (suspended)** stories show the Credentials panel; with `credentialReset` on, the Connected story sends a real reset link for a text credential in the user's type, provided the server configures `adminUserCredentialResetFlow`, and the current value stops working once the link is sent. Create stories use the
 `ouId` control, which defaults to `THUNDERID_OU_ID` and then to the signed-in user's `ouId`
 claim.
 
@@ -65,7 +65,7 @@ it in place of its own UI. The builder gets the widget's state: `AdminListState`
 `NamedResourceFormState` and the other form states (values, setters and `submit`), or the details states (the record
 and its actions). The **Custom rendering** stories draw `UserList` as a Material `DataTable` with a pager,
 `GroupCreate` as Material text fields and `UserDetails` as a Material card, with each verifiable attribute's status and
-a **Verify** button for each of `sendableAttributes`.
+a **Verify** button for each of `sendableAttributes`, and a **Send reset link** button, behind a confirm dialog, for each of `resettableCredentials`.
 
 `VerifyAttribute` and `BaseVerifyAttribute` take the same `builder`. Their `VerifyAttributeState` carries the step's
 `inputNames`, `values` and `onValueChanged`, `submit` with `submitActionId`, `resend` with `resendActionId`, `done` for

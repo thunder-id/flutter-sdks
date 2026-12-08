@@ -4,13 +4,17 @@
 import 'json_reader.dart';
 
 /// Values of an identity's effective access status, with precedence [suspended] over [locked]
-/// over [active]. Applications are never [locked].
+/// over [active]. Applications are never [locked]; [expired] marks an account past its validity
+/// period.
 ///
 /// The server may add values; an [AccessStatus.value] this SDK does not know is kept as sent.
 abstract final class AccessStatusValue {
   static const String active = 'ACTIVE';
   static const String locked = 'LOCKED';
   static const String suspended = 'SUSPENDED';
+
+  /// The account is past its validity period.
+  static const String expired = 'EXPIRED';
 }
 
 /// What put an identity into the status it reports.

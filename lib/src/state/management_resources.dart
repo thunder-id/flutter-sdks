@@ -8,6 +8,7 @@ import '../management/flows.dart';
 import '../management/management_transport.dart';
 import '../management/thunderid_management_client.dart';
 import '../management/user_attribute_verification.dart';
+import '../management/user_credential_reset.dart';
 import '../models/management/administration.dart';
 import '../models/management/agent.dart';
 import '../models/management/application.dart';
@@ -57,6 +58,10 @@ typedef UpdateUserVariables = ({String userId, UpdateManagedUserRequest data});
 /// Variables of [ManagementResources.sendUserAttributeVerificationMutation]: the user, the
 /// attribute to verify and the flow handle, which is read from the server configuration when null.
 typedef SendUserAttributeVerificationVariables = ({String userId, String attribute, String? handle});
+
+/// Variables of [ManagementResources.sendUserCredentialResetMutation]: the user, the credential to
+/// reset and the flow handle, which is read from the server configuration when null.
+typedef SendUserCredentialResetVariables = ({String userId, String credential, String? handle});
 
 /// Variables of [ManagementResources.updateGroupMutation].
 typedef UpdateGroupVariables = ({String groupId, UpdateGroupRequest data});
@@ -232,6 +237,27 @@ class ManagementResources {
             onSuccess,
             onError,
           );
+
+  /// Sends a user a link to set a new value for a credential, through the administrator-initiated
+  /// reset flow named by the variables' handle (see
+  /// [UserCredentialResetOperations.sendUserCredentialReset]), then reloads the user. Its data is
+  /// the credential the link was sent for.
+  ResourceMutation<SendUserCredentialResetVariables, String> sendUserCredentialResetMutation({
+    void Function(String credential, SendUserCredentialResetVariables variables)? onSuccess,
+    void Function(Object error, SendUserCredentialResetVariables variables)? onError,
+    ManagementFetcher? fetcher,
+  }) =>
+      _mutation(
+        (SendUserCredentialResetVariables v) async {
+          await client.sendUserCredentialReset(v.userId, v.credential, handle: v.handle, fetcher: fetcher);
+          return v.credential;
+        },
+        (SendUserCredentialResetVariables v) => [
+          [ManagementQueryKeys.user, v.userId],
+        ],
+        onSuccess,
+        onError,
+      );
 
   /// Deletes a user. [administrationMode] picks how (see [ThunderIDManagementClient.deleteUser]).
   ResourceMutation<String, void> deleteUserMutation({
@@ -805,6 +831,22 @@ class ManagementResources {
         [ManagementQueryKeys.administrationFlows, 'attribute-verification'],
         () => client.resolveAdministrationFlowHandles(
           const [AdministrationFlowConfigKey.adminAttributeVerification],
+          fetcher: fetcher,
+        ),
+        enabled,
+      );
+
+  /// The handle of the administrator-initiated credential reset flow, keyed by
+  /// [AdministrationFlowConfigKey.adminUserCredentialReset]; the map is empty when none is
+  /// configured. Reading it needs a token that may read the server configuration.
+  ResourceQuery<Map<String, String>> adminUserCredentialResetHandleQuery({
+    bool enabled = true,
+    ManagementFetcher? fetcher,
+  }) =>
+      _query(
+        [ManagementQueryKeys.administrationFlows, 'credential-reset'],
+        () => client.resolveAdministrationFlowHandles(
+          const [AdministrationFlowConfigKey.adminUserCredentialReset],
           fetcher: fetcher,
         ),
         enabled,
