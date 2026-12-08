@@ -9,7 +9,7 @@ class ResourceUsage {
   final String id;
   final String displayName;
 
-  /// The kind of resource, such as `application`, `agent` or `flow`.
+  /// The kind of resource, such as `application`, `agent`, `flow` or `presentationDefinition`.
   final String resourceType;
 
   /// What happens to the referencing resource when the referenced one is deleted: `fallback`,
