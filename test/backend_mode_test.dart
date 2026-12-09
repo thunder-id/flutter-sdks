@@ -7,10 +7,12 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:thunderid_flutter/src/models/backend.dart';
+import 'package:thunderid_flutter/src/models/ciba.dart';
 import 'package:thunderid_flutter/src/models/flow_models.dart';
 import 'package:thunderid_flutter/src/models/http_request.dart';
 import 'package:thunderid_flutter/src/models/organization_unit_switch.dart';
 import 'package:thunderid_flutter/src/models/personal_agent.dart';
+import 'package:thunderid_flutter/src/models/sign_in_options.dart';
 import 'package:thunderid_flutter/src/models/thunderid_config.dart';
 import 'package:thunderid_flutter/src/models/thunderid_error.dart';
 import 'package:thunderid_flutter/src/models/token_exchange_config.dart';
@@ -205,6 +207,30 @@ void main() {
       expect(uri.queryParameters['redirect_uri'], 'com.example.app://callback');
       expect(uri.queryParameters['code_challenge'], 'challenge-1');
       expect(uri.queryParameters['code_challenge_method'], 'S256');
+      expect(uri.queryParameters.containsKey('ouId'), isFalse);
+    });
+
+    test('passes a sign-in bounded to an organization unit as the ouId query parameter', () async {
+      await client.initialize(_config);
+      final uri = Uri.parse(
+        await client.buildSignInUrl(options: const SignInOptions(organizationUnitId: 'ou 2/x')),
+      );
+      expect(uri.queryParameters['ouId'], 'ou 2/x');
+    });
+
+    test('the account and device operations that need the token are refused', () async {
+      await client.initialize(_config);
+      for (final call in <Future<Object?> Function()>[
+        () => client.getAccessibleOrganizationUnits(),
+        () => client.initiateCIBA(const CIBAInitiateOptions(loginHint: 'ada')),
+        () => client.startDeviceAuthorization(),
+        () => client.verifyDeviceCode(userCode: 'ABCD'),
+      ]) {
+        await expectLater(
+          call(),
+          throwsA(isA<IAMException>().having((e) => e.code, 'code', ThunderIDErrorCode.operationNotSupported)),
+        );
+      }
     });
 
     test('posts the session code with the verifier, stores the handle, and sends it after', () async {

@@ -5,8 +5,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show Platform;
 
+import '../api/management/management_transport.dart';
 import '../backend/http_transport.dart';
-import '../management/management_transport.dart';
 import '../models/http_request.dart';
 import '../models/user.dart';
 import 'telemetry.dart';
