@@ -58,9 +58,11 @@ date the 90-day embargo ends.
    exploitable.
 3. Add a negative test that fails on the vulnerable code.
 4. Plan the merge and the release together. Once the fix merges, its diff is public, but users
-   cannot install it until the release is published. Merge only when the release is ready to run,
-   start it straight after, and keep the gap to hours, not days. If the release fails after the merge,
-   fixing it comes before any other work.
+   cannot install it until the release is published. The merge updates the release pull request;
+   merge the fix only when that release pull request can be merged straight after (reviewers ready,
+   checks green), and keep the gap to hours, not days. If the release fails after the merge, fixing
+   it comes before any other work. For each maintenance branch that is affected (`1.x`, `1.20.x`),
+   add the `backport <branch>` label before merging; each backport gets its own release pull request.
 
 ## 4. Verify the release
 

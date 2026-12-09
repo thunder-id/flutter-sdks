@@ -1,0 +1,109 @@
+# Creates a maintenance branch, so fixes can be released for an older line (see release.yml).
+#
+#   line: 1      Creates `1.x`. It is cut from main while main is still on 1.x, so run it before next is merged into
+#                main for 2.0. Later, it is cut from the newest 1.x release.
+#   line: 1.20   Creates `1.20.x`, cut from the newest 1.20 release. Use it when someone cannot move to a newer minor:
+#                a security fix that must be applied the same day, a frozen or certified build, a hotfix.
+#
+# A branch cut from an older release gets the current release tooling from main in one commit, because each branch
+# runs its own copy of a workflow. Fixes then reach the branch as pull requests against it, labelled like any other,
+# and the branch gets its own release pull request (`release/<branch>`). It also creates the `backport <branch>`
+# label, which backport.yml uses to copy a fix merged on main onto the branch.
+#
+# Protect the new branch with the repository's ruleset for `*.x`, the same as main.
+
+name: 🌿 Create Maintenance Branch
+
+on:
+  workflow_dispatch:
+    inputs:
+      line:
+        description: 'A major (1) or a minor (1.20)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  # The automation bot (THUNDERID_AUTOMATION_BOT), as its GitHub no-reply address, so its commits pass the DCO check.
+  RELEASE_GIT_USER_NAME: "thunder-automation-bot"
+  RELEASE_GIT_USER_EMAIL: "272109929+thunder-automation-bot@users.noreply.github.com"
+  TOOLING: >-
+    .github/workflows/release.yml
+    .github/workflows/release-pr-check.yml
+    .github/workflows/create-maintenance-branch.yml
+    .github/workflows/backport.yml
+    .github/workflows/sync-next.yml
+    .github/actions/bot-fork
+    .github/scripts/release.mjs
+    .github/release.json
+    .github/release.yml
+    .gitattributes
+    .github/workflows/publish.yml
+
+jobs:
+  create:
+    name: 🌿 Create ${{ inputs.line }}.x
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+    steps:
+      - name: 🛡️ Guard Branch
+        if: github.ref_name != 'main'
+        run: |
+          echo "❌ Run this from main, so the branch gets main's release tooling."
+          exit 1
+
+      - name: 📥 Checkout Code
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          token: ${{ secrets.THUNDERID_AUTOMATION_BOT }}
+          fetch-depth: 0
+
+      - name: 📍 Work Out the Branch
+        id: branch
+        env:
+          LINE: ${{ inputs.line }}
+          MAIN_REF: origin/main
+        run: node .github/scripts/release.mjs branch "$LINE"
+
+      - name: 🌿 Create the Branch
+        env:
+          BRANCH: ${{ steps.branch.outputs.branch }}
+          BASE: ${{ steps.branch.outputs.base }}
+          FROM: ${{ steps.branch.outputs.from }}
+          TOKEN: ${{ secrets.THUNDERID_AUTOMATION_BOT }}
+        run: |
+          set -euo pipefail
+          if git ls-remote --exit-code --heads origin "refs/heads/$BRANCH" > /dev/null; then
+            echo "❌ $BRANCH already exists."
+            exit 1
+          fi
+
+          main=$(git rev-parse origin/main)
+          git checkout -q -B "$BRANCH" "$BASE"
+
+          if [ "$BASE" != "$main" ]; then
+            git checkout "$main" -- $TOOLING
+            git add -A -- $TOOLING
+            if ! git diff --cached --quiet; then
+              git -c user.name="$RELEASE_GIT_USER_NAME" -c user.email="$RELEASE_GIT_USER_EMAIL" commit -q \
+                -m "Use the release pull request tooling on $BRANCH" \
+                -m "Cut from $FROM. The release workflows and scripts come from main ($main)." \
+                -m "Signed-off-by: $RELEASE_GIT_USER_NAME <$RELEASE_GIT_USER_EMAIL>"
+            fi
+          fi
+
+          # The label first: it is safe to create again, so a failure here leaves nothing to clean up.
+          GH_TOKEN="$TOKEN" gh label create "backport $BRANCH" --color 0E8A16 \
+            --description "Backport this pull request to $BRANCH once merged" --force
+          git push origin "HEAD:refs/heads/$BRANCH"
+          {
+            echo "## 🌿 $BRANCH"
+            echo ""
+            echo "Cut from \`$FROM\` (\`${BASE:0:8}\`)."
+            echo ""
+            echo "Fix on main and add the \`backport $BRANCH\` label, or open the fix against \`$BRANCH\` directly. Each merge to the branch updates its release pull request, \`release/$BRANCH\`."
+          } >> "$GITHUB_STEP_SUMMARY"
