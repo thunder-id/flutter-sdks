@@ -15,6 +15,7 @@
 /// ThunderID Platform SDKs via Flutter platform channels.
 library thunderid_flutter;
 
+export 'src/account/passkey_errors.dart';
 export 'src/account/session_display.dart';
 export 'src/api/account/organization_units.dart';
 export 'src/api/auth/authorization_details_types.dart';
@@ -47,6 +48,7 @@ export 'src/api/management/variables.dart';
 export 'src/components/account/active_sessions.dart';
 export 'src/components/account/change_credential.dart';
 export 'src/components/account/organization_unit_switcher.dart';
+export 'src/components/account/passkeys.dart';
 export 'src/components/account/personal_agent_details.dart';
 export 'src/components/account/personal_agent_list.dart';
 export 'src/components/account/user_avatar.dart';
@@ -141,6 +143,7 @@ export 'src/models/management/sharing_policy.dart';
 export 'src/models/management/translation.dart';
 export 'src/models/management/variable.dart';
 export 'src/models/organization_unit_switch.dart';
+export 'src/models/passkey.dart';
 export 'src/models/personal_agent.dart';
 export 'src/models/preferences.dart';
 export 'src/models/sign_in_options.dart';
@@ -156,6 +159,7 @@ export 'src/state/flow_variables_controller.dart';
 export 'src/state/granted_permissions.dart';
 export 'src/state/hierarchy_resources.dart';
 export 'src/state/management_resources.dart';
+export 'src/state/passkey_resources.dart';
 export 'src/state/personal_agent_resources.dart';
 export 'src/state/resource_notifiers.dart';
 export 'src/state/session_resources.dart';
