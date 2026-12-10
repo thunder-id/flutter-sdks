@@ -29,6 +29,7 @@ import 'models/management/agent.dart';
 import 'models/management/json_reader.dart';
 import 'models/management/management_page.dart';
 import 'models/organization_unit_switch.dart';
+import 'models/passkey.dart';
 import 'models/personal_agent.dart';
 import 'models/sign_in_options.dart';
 import 'models/sign_out_options.dart';
@@ -66,6 +67,12 @@ class ThunderIDClient {
   BackendHttpClient? _backendHttp;
   void Function()? _stopBackendWatch;
   final List<void Function()> _signOutListeners = [];
+  int _sessionsEnded = 0;
+
+  /// How many sessions have ended on this client, through [signOut] or as [onSignOut] reports. Two
+  /// reads that see the same user but a different count belong to different sessions, such as a
+  /// sign-out and a sign-in back as the same user.
+  int get sessionsEnded => _sessionsEnded;
 
   /// [httpTransport] and [clock] replace the HTTP transport and the clock used when sign-in runs
   /// on a backend. They exist for tests.
@@ -212,10 +219,7 @@ class ThunderIDClient {
   Future<Map<String, String>> performPasskeyAuthentication({required String requestOptionsJson}) async {
     _requireInitialized();
     _refuseOnBackend('performPasskeyAuthentication');
-    final result = await _channel.invokeMap('performPasskeyAuthentication', {
-      'requestOptionsJson': requestOptionsJson,
-    });
-    return result.cast<String, String>();
+    return _runPasskeyCeremony('performPasskeyAuthentication', {'requestOptionsJson': requestOptionsJson});
   }
 
   /// Performs a native WebAuthn attestation ceremony (registers a new passkey) after the server
@@ -224,10 +228,26 @@ class ThunderIDClient {
   Future<Map<String, String>> performPasskeyRegistration({required String creationOptionsJson}) async {
     _requireInitialized();
     _refuseOnBackend('performPasskeyRegistration');
-    final result = await _channel.invokeMap('performPasskeyRegistration', {
-      'creationOptionsJson': creationOptionsJson,
-    });
-    return result.cast<String, String>();
+    return _runPasskeyCeremony('performPasskeyRegistration', {'creationOptionsJson': creationOptionsJson});
+  }
+
+  /// Whether a passkey prompt is open on the device.
+  bool _passkeyCeremonyActive = false;
+
+  /// Runs one passkey ceremony on the device. The native side holds one prompt at a time (on iOS a
+  /// second one would replace the first, which then never settles), so a ceremony started while
+  /// another is open is refused with [ThunderIDErrorCode.passkeyFailed] and the open one runs on.
+  Future<Map<String, String>> _runPasskeyCeremony(String method, Map<String, Object?> args) async {
+    if (_passkeyCeremonyActive) {
+      throw const IAMException(ThunderIDErrorCode.passkeyFailed, 'Another passkey prompt is already open');
+    }
+    _passkeyCeremonyActive = true;
+    try {
+      final result = await _channel.invokeMap(method, args);
+      return result.cast<String, String>();
+    } finally {
+      _passkeyCeremonyActive = false;
+    }
   }
 
   /// Builds the redirect-based sign-in URL. Open this in an in-app browser or
@@ -344,12 +364,15 @@ class ThunderIDClient {
       await _telemetry?.signedOut();
       final backend = _backend;
       if (backend != null) {
-        return await backend.signOut() ?? _afterSignOutUrl ?? '/';
+        final url = await backend.signOut() ?? _afterSignOutUrl ?? '/';
+        _sessionsEnded++;
+        return url;
       }
       final result = await _channel.invoke<String>('signOut', {
         if (options != null) 'options': options.toMap(),
         if (sessionId != null) 'sessionId': sessionId,
       });
+      _sessionsEnded++;
       return result ?? '/';
     } finally {
       _isLoading = false;
@@ -806,6 +829,101 @@ class ThunderIDClient {
     return ManagedSessionRevocationResponse.fromJson(readMap(result));
   }
 
+  // ── Passkeys ────────────────────────────────────────────────────────────
+
+  // The `/users/me/passkeys` calls are the signed-in user's own requests, so the native SDK sends
+  // them with the user's token, like the other `/users/me` calls, and encodes the passkey ID as a
+  // path segment. It refuses a blank passkey ID with [ThunderIDErrorCode.invalidInput] before any
+  // request (and this client refuses `.` and `..`), and maps a 403 to [ThunderIDErrorCode.forbidden] and a 404 to
+  // [ThunderIDErrorCode.notFound]. A refusal with one of the server's passkey codes carries the
+  // code, which `resolvePasskeyErrorKey` turns into a message.
+
+  /// The signed-in user's passkeys, from `GET /users/me/passkeys`. The list is not paged.
+  Future<PasskeyListResponse> getMePasskeys() async {
+    _requireInitialized();
+    _refuseOnBackend('getMePasskeys');
+    _requireBaseUrl('getMePasskeys');
+    return PasskeyListResponse.fromJson(readMap(await _channel.invokeMap('getMePasskeys')));
+  }
+
+  /// Starts adding a passkey for the signed-in user, at `POST /users/me/passkeys/register/start`, and
+  /// returns the WebAuthn creation options for the device and the session token to finish with.
+  ///
+  /// [relyingPartyId] is the relying party to create the passkey for. When omitted, the server uses
+  /// the passkey relying party ID of the application the token was issued to, which is what an app
+  /// wants unless it serves more than one relying party.
+  Future<PasskeyRegistrationStartResponse> startMePasskeyRegistration({String? relyingPartyId}) async {
+    _requireInitialized();
+    _refuseOnBackend('startMePasskeyRegistration');
+    _requireBaseUrl('startMePasskeyRegistration');
+    final result = await _channel.invokeMap('startMePasskeyRegistration', {
+      if (relyingPartyId != null) 'relyingPartyId': relyingPartyId,
+    });
+    final start = PasskeyRegistrationStartResponse.fromJson(readMap(result));
+    // Without a session token the registration can never be finished, so the device must not be
+    // asked to create a passkey for it.
+    if (start.sessionToken.isEmpty) {
+      throw const IAMException(
+        ThunderIDErrorCode.serverError,
+        'The server returned no passkey registration session token',
+      );
+    }
+    return start;
+  }
+
+  /// Starts adding a passkey and has the device create it: [startMePasskeyRegistration], then the
+  /// platform's passkey prompt through [performPasskeyRegistration]. The passkey is not saved until
+  /// [finishMePasskeyRegistration] is called with the result.
+  ///
+  /// [isCurrent], when given, is asked once the registration has started and before the device
+  /// prompt opens; when it returns `false`, such as after the user who started it signed out, the
+  /// prompt never opens and the call throws [ThunderIDErrorCode.passkeyCancelled].
+  ///
+  /// Throws [IAMException] with [ThunderIDErrorCode.passkeyCancelled] when the user dismisses the
+  /// prompt or it times out, and [ThunderIDErrorCode.passkeyFailed] when the device returns no
+  /// usable credential.
+  Future<PendingPasskeyRegistration> createMePasskey({String? relyingPartyId, bool Function()? isCurrent}) async {
+    final start = await startMePasskeyRegistration(relyingPartyId: relyingPartyId);
+    if (isCurrent != null && !isCurrent()) {
+      throw const IAMException(ThunderIDErrorCode.passkeyCancelled, 'The passkey registration was discarded');
+    }
+    final inputs = await performPasskeyRegistration(creationOptionsJson: start.creationOptionsJson);
+    final credential = PasskeyRegistrationCredential.fromAttestationInputs(inputs);
+    if (credential == null) {
+      throw const IAMException(ThunderIDErrorCode.passkeyFailed, 'The device returned no passkey credential');
+    }
+    return PendingPasskeyRegistration(credential: credential, sessionToken: start.sessionToken);
+  }
+
+  /// Saves the passkey the device created for the signed-in user, at
+  /// `POST /users/me/passkeys/register/finish`, and returns it. [name], up to [Passkey.nameMaxLength]
+  /// characters, lets the user tell their passkeys apart; an empty one saves the passkey without a
+  /// name. A registration that fails here cannot be finished again: start over.
+  Future<Passkey> finishMePasskeyRegistration(PendingPasskeyRegistration registration, {String? name}) async {
+    _requireInitialized();
+    _refuseOnBackend('finishMePasskeyRegistration');
+    _requireBaseUrl('finishMePasskeyRegistration');
+    final result = await _channel.invokeMap('finishMePasskeyRegistration', {
+      'sessionToken': registration.sessionToken,
+      'credential': registration.credential.toJson(),
+      if (name != null && name.isNotEmpty) 'name': name,
+    });
+    return Passkey.fromJson(readMap(result));
+  }
+
+  /// Removes one of the signed-in user's passkeys, through `DELETE /users/me/passkeys/{id}`. The
+  /// passkey stays in the user's passkey provider, which can no longer sign in with it.
+  Future<void> deleteMePasskey(String passkeyId) async {
+    _requireInitialized();
+    _refuseOnBackend('deleteMePasskey');
+    _requireBaseUrl('deleteMePasskey');
+    // `.` and `..` would name another path than the passkey's own, so they never reach the server.
+    if (passkeyId == '.' || passkeyId == '..') {
+      throw const IAMException(ThunderIDErrorCode.invalidInput, 'passkeyId must not be a dot segment');
+    }
+    await _channel.invoke<void>('deleteMePasskey', {'passkeyId': passkeyId});
+  }
+
   // ── Flow Meta ─────────────────────────────────────────────────────────────
 
   Future<Map<String, dynamic>> getFlowMeta(
@@ -1051,6 +1169,7 @@ class ThunderIDClient {
   }
 
   void _notifySignedOut() {
+    _sessionsEnded++;
     unawaited(_telemetry?.signedOut(expired: true));
     for (final listener in List.of(_signOutListeners)) {
       listener();
