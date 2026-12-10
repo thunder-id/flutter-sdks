@@ -68,6 +68,10 @@ enum ThunderIDErrorCode {
   passkeyNoCredential,
   passkeyFailed,
 
+  /// The device already holds a passkey for the account: one of the credentials the server listed
+  /// to exclude when adding a passkey.
+  passkeyAlreadyRegistered,
+
   // Management operations
   /// The server refused a management request because the access token lacks the permission
   /// (HTTP 403). Distinct from [notFound], so a caller can tell the two apart.
@@ -116,6 +120,7 @@ enum ThunderIDErrorCode {
     'PASSKEY_CANCELLED': ThunderIDErrorCode.passkeyCancelled,
     'PASSKEY_NO_CREDENTIAL': ThunderIDErrorCode.passkeyNoCredential,
     'PASSKEY_FAILED': ThunderIDErrorCode.passkeyFailed,
+    'PASSKEY_ALREADY_REGISTERED': ThunderIDErrorCode.passkeyAlreadyRegistered,
     'FORBIDDEN': ThunderIDErrorCode.forbidden,
     'NOT_FOUND': ThunderIDErrorCode.notFound,
     'ADMINISTRATION_FLOW_FAILED': ThunderIDErrorCode.administrationFlowFailed,

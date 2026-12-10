@@ -7,6 +7,9 @@ import io.flutter.plugin.common.MethodChannel.Result
 import dev.thunderid.android.*
 import dev.thunderid.android.api.account.ManagedSession
 import dev.thunderid.android.api.account.ManagedSessionRevocationResponse
+import dev.thunderid.android.api.account.Passkey
+import dev.thunderid.android.api.account.PasskeyAttestationResponse
+import dev.thunderid.android.api.account.PasskeyRegistrationCredential
 import dev.thunderid.android.api.account.UpdateMeAgentRequest
 import dev.thunderid.android.api.management.AccessStatus
 import dev.thunderid.android.api.management.Agent
@@ -289,6 +292,36 @@ class ThunderIDMethodHandler(private val context: Context) {
                 "revokeMeSessions" -> {
                     result.success(encodeSessionRevocation(client.revokeMeSessions(args["excludeCurrent"] as? Boolean ?: false)))
                 }
+                // The native SDK sends the /users/me/passkeys calls with the user's token, encodes the
+                // passkey ID as a path segment and refuses a blank one before any request. The device
+                // creates the passkey in between, through performPasskeyRegistration.
+                "getMePasskeys" -> {
+                    result.success(mapOf("passkeys" to client.getMePasskeys().passkeys.map { encodePasskey(it) }))
+                }
+                "startMePasskeyRegistration" -> {
+                    val start = client.startMePasskeyRegistration(args["relyingPartyId"] as? String)
+                    result.success(
+                        mapOf(
+                            // A JSON string, the form performPasskeyRegistration takes.
+                            "publicKeyCredentialCreationOptions" to start.publicKeyCredentialCreationOptions,
+                            "sessionToken" to start.sessionToken,
+                        )
+                    )
+                }
+                "finishMePasskeyRegistration" -> {
+                    @Suppress("UNCHECKED_CAST")
+                    val credential = args["credential"] as? Map<String, Any?> ?: emptyMap()
+                    val passkey = client.finishMePasskeyRegistration(
+                        credential = buildPasskeyRegistrationCredential(credential),
+                        sessionToken = args["sessionToken"] as? String ?: "",
+                        name = args["name"] as? String,
+                    )
+                    result.success(encodePasskey(passkey))
+                }
+                "deleteMePasskey" -> {
+                    client.deleteMePasskey(args["passkeyId"] as? String ?: "")
+                    result.success(null)
+                }
                 "getFlowMeta" -> {
                     val appId = args["applicationId"] as? String ?: ""
                     val language = args["language"] as? String ?: "en-US"
@@ -297,7 +330,9 @@ class ThunderIDMethodHandler(private val context: Context) {
                 else -> result.notImplemented()
             }
         } catch (e: IAMException) {
-            result.error(e.code.value, e.message, null)
+            // The server's own error code, such as PSK-1016, goes with the refusal so the Dart layer
+            // can show a message specific to it.
+            result.error(e.code.value, e.message, e.serverError?.let { mapOf("serverErrorCode" to it.code) })
         } catch (e: CancellationException) {
             // User dismissed the Custom Tab without completing federated sign-in — surfaced as a
             // typed cancellation so the Dart layer can reset state silently instead of erroring.
@@ -515,6 +550,23 @@ class ThunderIDMethodHandler(private val context: Context) {
 
     private fun encodeSessionRevocation(response: ManagedSessionRevocationResponse) =
         mapOf("sessions" to response.sessions.map { encodeManagedSession(it) })
+
+    private fun encodePasskey(passkey: Passkey): Map<String, Any?> = mapOf("id" to passkey.id, "name" to passkey.name)
+
+    // The credential crosses the channel in the WebAuthn JSON shape the server reads.
+    private fun buildPasskeyRegistrationCredential(credential: Map<String, Any?>): PasskeyRegistrationCredential {
+        @Suppress("UNCHECKED_CAST")
+        val response = credential["response"] as? Map<String, Any?> ?: emptyMap()
+        return PasskeyRegistrationCredential(
+            id = credential["id"] as? String ?: "",
+            response = PasskeyAttestationResponse(
+                attestationObject = response["attestationObject"] as? String ?: "",
+                clientDataJSON = response["clientDataJSON"] as? String ?: "",
+            ),
+            type = credential["type"] as? String ?: "public-key",
+            rawId = credential["rawId"] as? String,
+        )
+    }
 
     private fun encodeAgentOwner(owner: AgentOwner) = mapOf(
         "id" to owner.id,

@@ -23,6 +23,7 @@ import 'models/management/agent.dart';
 import 'models/management/json_reader.dart';
 import 'models/management/management_page.dart';
 import 'models/organization_unit_switch.dart';
+import 'models/passkey.dart';
 import 'models/personal_agent.dart';
 import 'models/sign_in_options.dart';
 import 'models/sign_out_options.dart';
@@ -644,6 +645,81 @@ class ThunderIDClient {
     _requireBaseUrl('revokeMeSessions');
     final result = await _channel.invokeMap('revokeMeSessions', {'excludeCurrent': excludeCurrent});
     return ManagedSessionRevocationResponse.fromJson(readMap(result));
+  }
+
+  // ── Passkeys ────────────────────────────────────────────────────────────
+
+  // The `/users/me/passkeys` calls are the signed-in user's own requests, so the native SDK sends
+  // them with the user's token, like the other `/users/me` calls, and encodes the passkey ID as a
+  // path segment. It refuses a blank passkey ID with [ThunderIDErrorCode.invalidInput] before any
+  // request, and maps a 403 to [ThunderIDErrorCode.forbidden] and a 404 to
+  // [ThunderIDErrorCode.notFound]. A refusal with one of the server's passkey codes carries the
+  // code, which `resolvePasskeyErrorKey` turns into a message.
+
+  /// The signed-in user's passkeys, from `GET /users/me/passkeys`. The list is not paged.
+  Future<PasskeyListResponse> getMePasskeys() async {
+    _requireInitialized();
+    _refuseOnBackend('getMePasskeys');
+    _requireBaseUrl('getMePasskeys');
+    return PasskeyListResponse.fromJson(readMap(await _channel.invokeMap('getMePasskeys')));
+  }
+
+  /// Starts adding a passkey for the signed-in user, at `POST /users/me/passkeys/register/start`, and
+  /// returns the WebAuthn creation options for the device and the session token to finish with.
+  ///
+  /// [relyingPartyId] is the relying party to create the passkey for. When omitted, the server uses
+  /// the passkey relying party ID of the application the token was issued to, which is what an app
+  /// wants unless it serves more than one relying party.
+  Future<PasskeyRegistrationStartResponse> startMePasskeyRegistration({String? relyingPartyId}) async {
+    _requireInitialized();
+    _refuseOnBackend('startMePasskeyRegistration');
+    _requireBaseUrl('startMePasskeyRegistration');
+    final result = await _channel.invokeMap('startMePasskeyRegistration', {
+      if (relyingPartyId != null) 'relyingPartyId': relyingPartyId,
+    });
+    return PasskeyRegistrationStartResponse.fromJson(readMap(result));
+  }
+
+  /// Starts adding a passkey and has the device create it: [startMePasskeyRegistration], then the
+  /// platform's passkey prompt through [performPasskeyRegistration]. The passkey is not saved until
+  /// [finishMePasskeyRegistration] is called with the result.
+  ///
+  /// Throws [IAMException] with [ThunderIDErrorCode.passkeyCancelled] when the user dismisses the
+  /// prompt or it times out, and [ThunderIDErrorCode.passkeyFailed] when the device returns no
+  /// usable credential.
+  Future<PendingPasskeyRegistration> createMePasskey({String? relyingPartyId}) async {
+    final start = await startMePasskeyRegistration(relyingPartyId: relyingPartyId);
+    final inputs = await performPasskeyRegistration(creationOptionsJson: start.creationOptionsJson);
+    final credential = PasskeyRegistrationCredential.fromAttestationInputs(inputs);
+    if (credential == null) {
+      throw const IAMException(ThunderIDErrorCode.passkeyFailed, 'The device returned no passkey credential');
+    }
+    return PendingPasskeyRegistration(credential: credential, sessionToken: start.sessionToken);
+  }
+
+  /// Saves the passkey the device created for the signed-in user, at
+  /// `POST /users/me/passkeys/register/finish`, and returns it. [name], up to [Passkey.nameMaxLength]
+  /// characters, lets the user tell their passkeys apart; an empty one saves the passkey without a
+  /// name. A registration that fails here cannot be finished again: start over.
+  Future<Passkey> finishMePasskeyRegistration(PendingPasskeyRegistration registration, {String? name}) async {
+    _requireInitialized();
+    _refuseOnBackend('finishMePasskeyRegistration');
+    _requireBaseUrl('finishMePasskeyRegistration');
+    final result = await _channel.invokeMap('finishMePasskeyRegistration', {
+      'sessionToken': registration.sessionToken,
+      'credential': registration.credential.toJson(),
+      if (name != null && name.isNotEmpty) 'name': name,
+    });
+    return Passkey.fromJson(readMap(result));
+  }
+
+  /// Removes one of the signed-in user's passkeys, through `DELETE /users/me/passkeys/{id}`. The
+  /// passkey stays in the user's passkey provider, which can no longer sign in with it.
+  Future<void> deleteMePasskey(String passkeyId) async {
+    _requireInitialized();
+    _refuseOnBackend('deleteMePasskey');
+    _requireBaseUrl('deleteMePasskey');
+    await _channel.invoke<void>('deleteMePasskey', {'passkeyId': passkeyId});
   }
 
   // ── Flow Meta ─────────────────────────────────────────────────────────────

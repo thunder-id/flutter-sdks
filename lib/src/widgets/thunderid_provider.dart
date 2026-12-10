@@ -14,6 +14,7 @@ import '../models/user.dart';
 import '../models/user_profile.dart';
 import '../state/granted_permissions.dart';
 import '../state/management_resources.dart';
+import '../state/passkey_resources.dart';
 import '../state/personal_agent_resources.dart';
 import '../state/session_resources.dart';
 import '../thunderid_client.dart';
@@ -78,9 +79,9 @@ class ThunderIDState extends State<ThunderIDProvider> with WidgetsBindingObserve
 
   ManagementResources? _managementResources;
 
-  /// Bumped whenever the session moves to another organization unit, so a profile or user read
-  /// started before that is not merged into the new unit's user, and dependents rebind their
-  /// management state.
+  /// Bumped whenever the session moves to another organization unit or user, or ends, so a
+  /// profile or user read started before that is not merged into the new session's user, and
+  /// dependents rebind their management state.
   int _profileGeneration = 0;
 
   /// Management operations, authorized with the signed-in user's access token. Available once
@@ -106,6 +107,13 @@ class ThunderIDState extends State<ThunderIDProvider> with WidgetsBindingObserve
   SessionResources get sessionResources =>
       _sessionResources ??= SessionResources(client, invalidator: managementResources.invalidator);
 
+  PasskeyResources? _passkeyResources;
+
+  /// The state layer over the signed-in user's own passkeys. It shares [managementResources]'
+  /// invalidator. Available once [initialized] is true.
+  PasskeyResources get passkeyResources =>
+      _passkeyResources ??= PasskeyResources(client, invalidator: managementResources.invalidator);
+
   /// A [GrantedPermissionsNotifier] over the signed-in user's access token. The caller owns and
   /// disposes it.
   GrantedPermissionsNotifier grantedPermissions() =>
@@ -125,7 +133,11 @@ class ThunderIDState extends State<ThunderIDProvider> with WidgetsBindingObserve
     i18n = ThunderIDI18n(widget.config.preferences?.i18n);
     // A session that ends elsewhere, such as a sign-out in another app, clears the user.
     _removeSignOutListener = client.onSignOut(() {
-      if (mounted) setState(() => _user = null);
+      if (!mounted) return;
+      setState(() {
+        if (_user != null) _resetSessionScope();
+        _user = null;
+      });
     });
     WidgetsBinding.instance.addObserver(this);
     _init();
@@ -179,6 +191,9 @@ class ThunderIDState extends State<ThunderIDProvider> with WidgetsBindingObserve
       final signedIn = await client.isSignedIn();
       final user = signedIn ? await client.getUser() : null;
       if (generation == _profileGeneration) {
+        // A sign-out, a sign-in or another user's session: what was loaded belongs to the previous
+        // session, so it starts over and mounted components bind again.
+        if (_isOtherSession(_user, user)) _resetSessionScope();
         _user = user;
         if (signedIn) _syncUserProfile();
         _error = null;
@@ -220,13 +235,19 @@ class ThunderIDState extends State<ThunderIDProvider> with WidgetsBindingObserve
   }
 
   /// Starts the session-scoped state over: profile reads and management results that belong to
-  /// the previous unit are dropped, and mounted admin components bind to new resources.
+  /// the previous unit or user are dropped, and mounted admin components bind to new resources.
+  /// Runs on an organization-unit switch, a sign-in, a sign-out and a change of user.
   void _resetSessionScope() {
     _profileGeneration++;
     _managementResources = null;
     _personalAgentResources = null;
     _sessionResources = null;
+    _passkeyResources = null;
   }
+
+  /// Whether [next] is a different session from [previous]: signed in or out, or another user.
+  static bool _isOtherSession(User? previous, User? next) =>
+      (previous == null) != (next == null) || previous?.sub != next?.sub;
 
   /// Reads the user again after a failed switch. When the session now belongs to another unit,
   /// or has ended, the session-scoped state starts over; otherwise nothing changes.
@@ -338,8 +359,8 @@ class _ThunderIDScope extends InheritedWidget {
   final String? error;
   final String activeLocale;
 
-  /// Changes when the session moves to another organization unit, so dependents rebind their
-  /// management state even when the user read again compares equal.
+  /// Changes when the session moves to another organization unit or user, or ends, so dependents
+  /// rebind their management state even when the user read again compares equal.
   final int sessionGeneration;
 
   const _ThunderIDScope({
