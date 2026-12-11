@@ -35,6 +35,7 @@ const EntityTypeSchema _detailUserSchema = {
   'username': {'type': 'string'},
   'email': {'type': 'email'},
   'given_name': {'type': 'string'},
+  'password': {'type': 'string', 'credential': true},
 };
 
 const _memberships = [
@@ -230,6 +231,7 @@ ${s.story == 'connected' ? 'GroupCreate(onCreated: (group) => open(group.id),' :
                 deletable: true,
                 lifecycleActions: true,
                 attributeVerification: true,
+                credentialReset: true,
                 onDeleted: () => s.emit('onDeleted'),
                 builder: (context, details) => _UserCard(details: details),
               )
@@ -237,28 +239,43 @@ ${s.story == 'connected' ? 'GroupCreate(onCreated: (group) => open(group.id),' :
       );
     },
     code: (s) => '''
-${s.story == 'connected' ? "UserDetails(userId: '${s.text('userId')}', deletable: true, lifecycleActions: true, attributeVerification: true," : 'BaseUserDetails(user: user, groups: groups, userSchema: userType.schema, onDelete: () {}, lifecycleActions: actions, onLifecycleAction: run, onSendVerification: send,'}
-  builder: (context, details) => Card(
-    child: Column(children: [
-      ListTile(title: Text(details.displayName), subtitle: Text(details.user?.status?.value ?? '')),
-      for (final entry in details.attributes.entries) Text('\${entry.key}: \${entry.value}'),
-      Wrap(children: [for (final group in details.groups) Chip(label: Text(group.name))]),
-      // Ask before suspending or unsuspending; an unlock can run straight away.
-      for (final action in details.lifecycleActions)
-        TextButton(onPressed: () => details.onLifecycleAction!(action, null), child: Text(action.name)),
-      if (details.sentVerification case final sent?) Text('Link sent to \${sent.maskedDestination ?? 'the user'}'),
-      for (final name in details.verifiableAttributes)
-        Row(children: [
-          Text('\$name: \${details.verifiedAttributes?[name] != null ? 'verified' : 'not verified'}'),
-          if (details.sendableAttributes.contains(name))
-            TextButton(
-              onPressed: details.onSendVerification == null ? null : () => details.onSendVerification!(name),
-              child: const Text('Verify'),
-            ),
-        ]),
-      if (details.onDelete != null) TextButton(onPressed: details.onDelete, child: const Text('Delete')),
-    ]),
-  ),
+${s.story == 'connected' ? "UserDetails(userId: '${s.text('userId')}', deletable: true, lifecycleActions: true, attributeVerification: true, credentialReset: true," : 'BaseUserDetails(user: user, groups: groups, userSchema: userType.schema, onDelete: () {}, lifecycleActions: actions, onLifecycleAction: run, onSendVerification: send, resettableCredentials: credentials, onSendCredentialReset: sendReset,'}
+  builder: (context, details) {
+    // One operation at a time: no lifecycle action or delete while another runs.
+    final busy = details.isRunningLifecycleAction || details.isDeleting || details.isUpdating ||
+        details.isSendingVerification || details.isSendingCredentialReset;
+    return Card(
+      child: Column(children: [
+        ListTile(title: Text(details.displayName), subtitle: Text(details.user?.status?.value ?? '')),
+        for (final entry in details.attributes.entries) Text('\${entry.key}: \${entry.value}'),
+        // A failed send reaches a custom render only as details.error.
+        if (details.error case final error?) Text(error),
+        Wrap(children: [for (final group in details.groups) Chip(label: Text(group.name))]),
+        // Ask before suspending or unsuspending; an unlock can run straight away.
+        for (final action in details.lifecycleActions)
+          TextButton(onPressed: busy ? null : () => details.onLifecycleAction!(action, null), child: Text(action.name)),
+        if (details.sentVerification case final sent?) Text('Link sent to \${sent.maskedDestination ?? 'the user'}'),
+        for (final name in details.verifiableAttributes)
+          Row(children: [
+            Text('\$name: \${details.verifiedAttributes?[name] != null ? 'verified' : 'not verified'}'),
+            if (details.sendableAttributes.contains(name))
+              TextButton(
+                onPressed: details.onSendVerification == null ? null : () => details.onSendVerification!(name),
+                child: const Text('Verify'),
+              ),
+          ]),
+        if (details.sentCredentialReset case final sent?) Text('Reset link sent for \$sent'),
+        // The current value stops working once the link is sent, so ask first.
+        for (final name in details.resettableCredentials)
+          TextButton(
+            onPressed: details.onSendCredentialReset == null ? null : () => confirmThen(() => details.onSendCredentialReset!(name)),
+            child: Text('Send reset link: \$name'),
+          ),
+        if (details.credentialResetHeld) const Text('No reset while the account is suspended or expired.'),
+        if (details.onDelete != null) TextButton(onPressed: busy ? null : details.onDelete, child: const Text('Delete')),
+      ]),
+    );
+  },
 )''',
   ),
   ComponentDef(
@@ -588,6 +605,7 @@ class _SampleUserDetails extends StatefulWidget {
 
 class _SampleUserDetailsState extends State<_SampleUserDetails> {
   UserAttributeVerificationResult? _sent;
+  String? _resetSent;
 
   @override
   Widget build(BuildContext context) => BaseUserDetails(
@@ -599,10 +617,20 @@ class _SampleUserDetailsState extends State<_SampleUserDetails> {
         onLifecycleAction: (action, note) => widget.s.emit('onLifecycleAction: ${action.name}'),
         sentVerification: _sent,
         onSendVerification: (attribute) {
-          setState(
-            () => _sent = const UserAttributeVerificationResult(channel: 'email', maskedDestination: 'a•••@example.com'),
-          );
+          setState(() {
+            _resetSent = null;
+            _sent = const UserAttributeVerificationResult(channel: 'email', maskedDestination: 'a•••@example.com');
+          });
           widget.s.emit('onSendVerification: $attribute');
+        },
+        resettableCredentials: AdminCredentialReset.resettableCredentials(_detailUserSchema),
+        sentCredentialReset: _resetSent,
+        onSendCredentialReset: (credential) {
+          setState(() {
+            _sent = null;
+            _resetSent = credential;
+          });
+          widget.s.emit('onSendCredentialReset: $credential');
         },
         builder: (context, details) => _UserCard(details: details),
       );
@@ -613,6 +641,14 @@ class _UserCard extends StatelessWidget {
   final UserDetailsState details;
 
   const _UserCard({required this.details});
+
+  // One operation at a time: no lifecycle action or delete while another runs.
+  bool get _busy =>
+      details.isRunningLifecycleAction ||
+      details.isDeleting ||
+      details.isUpdating ||
+      details.isSendingVerification ||
+      details.isSendingCredentialReset;
 
   @override
   Widget build(BuildContext context) {
@@ -635,6 +671,9 @@ class _UserCard extends StatelessWidget {
               ),
             ),
             for (final entry in details.attributes.entries) Text('${entry.key}: ${entry.value}'),
+            // A failed send reaches a custom render only here.
+            if (details.error case final error?)
+              Text(error, style: TextStyle(color: Theme.of(context).colorScheme.error)),
             if (details.sentVerification case final sent?)
               Text(
                 'Link sent to ${sent.maskedDestination ?? 'the user'}',
@@ -654,6 +693,29 @@ class _UserCard extends StatelessWidget {
                     ),
                 ],
               ),
+            if (details.sentCredentialReset case final sent?)
+              Text(
+                'Reset link sent for $sent',
+                style: TextStyle(color: Theme.of(context).colorScheme.primary),
+              ),
+            for (final name in details.resettableCredentials)
+              Row(
+                children: [
+                  Text('$name: credential'),
+                  TextButton(
+                    onPressed: switch (details.onSendCredentialReset) {
+                      final send? => () => _confirmReset(context, name, send),
+                      null => null,
+                    },
+                    child: Text('Send reset link', semanticsLabel: 'Send reset link $name'),
+                  ),
+                ],
+              ),
+            if (details.credentialResetHeld)
+              Text(
+                'No reset link while the account is suspended or expired.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
             const SizedBox(height: 8),
             Wrap(spacing: 6, children: [for (final group in details.groups) Chip(label: Text(group.name))]),
             if (details.lifecycleActions.isNotEmpty)
@@ -662,7 +724,7 @@ class _UserCard extends StatelessWidget {
                 children: [
                   for (final action in details.lifecycleActions)
                     OutlinedButton(
-                      onPressed: details.isRunningLifecycleAction ? null : () => _runLifecycle(context, action),
+                      onPressed: _busy ? null : () => _runLifecycle(context, action),
                       child: Text(action.name),
                     ),
                 ],
@@ -670,12 +732,27 @@ class _UserCard extends StatelessWidget {
             if (details.onDelete != null)
               Align(
                 alignment: Alignment.centerRight,
-                child: TextButton(onPressed: details.onDelete, child: const Text('Delete user')),
+                child: TextButton(onPressed: _busy ? null : details.onDelete, child: const Text('Delete user')),
               ),
           ],
         ),
       ),
     );
+  }
+
+  /// Asks before sending a reset link, since the current value stops working once it is sent.
+  Future<void> _confirmReset(BuildContext context, String name, ValueChanged<String> send) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        content: Text('Send ${details.displayName} a reset link for $name? The current value stops working.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Send')),
+        ],
+      ),
+    );
+    if (confirmed == true) send(name);
   }
 
   /// Unlocks straight away; asks before suspending or unsuspending, as the specification requires.

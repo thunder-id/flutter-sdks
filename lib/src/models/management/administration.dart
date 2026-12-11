@@ -22,11 +22,12 @@ enum AdministrationMode {
 
 /// Keys of the `flow` server-config section that name the administration flow for each
 /// operation. An unset key is the opt-out: the operation calls the management API directly.
-/// [adminAttributeVerification] is the exception: it names an `ADMIN_INITIATED` flow that is started
-/// by handle, so an unset key means the operation is unavailable.
+/// [adminAttributeVerification] and [adminUserCredentialReset] are the exceptions: each names an
+/// `ADMIN_INITIATED` flow that is started by handle, so an unset key means the operation is unavailable.
 abstract final class AdministrationFlowConfigKey {
   static const String actionDeletion = 'actionDeletionFlow';
   static const String adminAttributeVerification = 'adminAttributeVerificationFlow';
+  static const String adminUserCredentialReset = 'adminUserCredentialResetFlow';
   static const String agentSuspend = 'agentSuspendFlow';
   static const String agentUnlock = 'agentUnlockFlow';
   static const String agentUnsuspend = 'agentUnsuspendFlow';
@@ -48,6 +49,7 @@ abstract final class AdministrationFlowConfigKey {
   static const List<String> values = [
     actionDeletion,
     adminAttributeVerification,
+    adminUserCredentialReset,
     agentSuspend,
     agentUnlock,
     agentUnsuspend,
@@ -73,6 +75,7 @@ abstract final class AdministrationFlowInput {
   static const String action = 'targetActionId';
   static const String application = 'targetApplicationId';
   static const String assignee = 'targetAssigneeId';
+  static const String credential = 'credential';
   static const String group = 'targetGroupId';
   static const String member = 'targetMemberId';
   static const String operatorNote = 'operatorNote';

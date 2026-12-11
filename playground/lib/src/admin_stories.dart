@@ -175,10 +175,11 @@ const _sampleOverlay = ResolvedOverlay(
 const _states = ['data', 'loading', 'empty', 'forbidden'];
 const _detailStates = ['data', 'loading', 'forbidden'];
 
-/// The sample user's type schema, which makes its email verifiable.
+/// The sample user's type schema, which makes its email verifiable and its password resettable.
 const EntityTypeSchema _sampleUserSchema = {
   'username': {'type': 'string'},
   'email': {'type': 'email'},
+  'password': {'type': 'string', 'credential': true},
   'given_name': {'type': 'string'},
   'family_name': {'type': 'string'},
 };
@@ -197,9 +198,16 @@ const _userDetailsBaseControls = [
   ControlDef.toggle('attributeVerification'),
   ControlDef.toggle('emailVerified'),
   ControlDef.toggle('linkSent'),
+  ControlDef.toggle('credentialReset'),
+  ControlDef.toggle('resetSent'),
 ];
 
-const _accessStatuses = [AccessStatusValue.active, AccessStatusValue.locked, AccessStatusValue.suspended];
+const _accessStatuses = [
+  AccessStatusValue.active,
+  AccessStatusValue.locked,
+  AccessStatusValue.suspended,
+  AccessStatusValue.expired,
+];
 
 const _administrationModes = ['native', 'flow'];
 
@@ -548,6 +556,8 @@ final List<ComponentDef> adminComponentDefs = [
       'attributeVerification': true,
       'emailVerified': false,
       'linkSent': false,
+      'credentialReset': true,
+      'resetSent': false,
       'administrationMode': 'native',
       'status': AccessStatusValue.locked,
       'state': 'data',
@@ -558,6 +568,7 @@ final List<ComponentDef> adminComponentDefs = [
       ControlDef.toggle('editable'),
       ControlDef.toggle('lifecycleActions'),
       ControlDef.toggle('attributeVerification'),
+      ControlDef.toggle('credentialReset'),
       ControlDef.choice('administrationMode', _administrationModes),
     ],
     stories: const [
@@ -573,6 +584,18 @@ final List<ComponentDef> adminComponentDefs = [
         'emailVerified',
         'Email verified',
         preset: {'attributeVerification': true, 'linkSent': false, 'emailVerified': true},
+        controls: _userDetailsBaseControls,
+      ),
+      StoryDef(
+        'credentialResetSent',
+        'Credential reset link sent',
+        preset: {'credentialReset': true, 'resetSent': true, 'linkSent': false, 'status': AccessStatusValue.locked},
+        controls: _userDetailsBaseControls,
+      ),
+      StoryDef(
+        'credentialResetHeld',
+        'Credential reset held (suspended)',
+        preset: {'credentialReset': true, 'resetSent': false, 'linkSent': false, 'status': AccessStatusValue.suspended},
         controls: _userDetailsBaseControls,
       ),
     ],
@@ -603,6 +626,10 @@ final List<ComponentDef> adminComponentDefs = [
           onSendVerification:
               s.flag('attributeVerification') ? _emitWith(s, 'onSendVerification', (String a) => a) : null,
           sentVerification: s.flag('linkSent') ? _sampleSentVerification : null,
+          resettableCredentials: AdminCredentialReset.resettableCredentials(_sampleUserSchema),
+          onSendCredentialReset:
+              s.flag('credentialReset') ? _emitWith(s, 'onSendCredentialReset', (String c) => c) : null,
+          sentCredentialReset: s.flag('resetSent') ? 'password' : null,
           preferences: _prefs(s),
         );
       }
@@ -615,6 +642,7 @@ final List<ComponentDef> adminComponentDefs = [
         editable: s.flag('editable'),
         lifecycleActions: s.flag('lifecycleActions'),
         attributeVerification: s.flag('attributeVerification'),
+        credentialReset: s.flag('credentialReset'),
         administrationMode: _mode(s),
         onDeleted: () => s.emit('onDeleted'),
         preferences: _prefs(s),
@@ -633,6 +661,19 @@ final List<ComponentDef> adminComponentDefs = [
             if (s.flag('attributeVerification'))
               'onSendVerification: (attribute) => client.sendUserAttributeVerification(user.id, attribute)',
             if (s.flag('attributeVerification') && s.flag('linkSent')) 'sentVerification: sentVerification',
+            // `reset` is resources.sendUserCredentialResetMutation(); mutate keeps a refusal in reset.error.
+            if (s.flag('credentialReset'))
+              'resettableCredentials: AdminCredentialReset.resettableCredentials(userType.schema)',
+            // Clear the last result first, so a refused retry does not show the earlier success.
+            if (s.flag('credentialReset'))
+              'onSendCredentialReset: (credential) {\n'
+                  '    reset.reset();\n'
+                  '    reset.mutate((userId: user.id, credential: credential, handle: null));\n'
+                  '  }',
+            if (s.flag('credentialReset') && s.text('state') != 'forbidden')
+              "error: toManagementErrorMessage(i18n.resolve, reset.error, 'admin.users.details.credentials.error')",
+            if (s.flag('credentialReset')) 'isSendingCredentialReset: reset.isLoading',
+            if (s.flag('credentialReset')) 'sentCredentialReset: reset.data',
           ])
         : _snippet('UserDetails', [
             'userId: ${lit(_id(s, 'userId', 'user').isEmpty ? 'user-id' : _id(s, 'userId', 'user'))}',
@@ -640,6 +681,7 @@ final List<ComponentDef> adminComponentDefs = [
             if (s.flag('editable')) 'editable: true',
             if (s.flag('lifecycleActions')) 'lifecycleActions: true',
             if (s.flag('attributeVerification')) 'attributeVerification: true',
+            if (s.flag('credentialReset')) 'credentialReset: true',
             if (_mode(s) == AdministrationMode.flow) 'administrationMode: AdministrationMode.flow',
             'onDeleted: () {}',
           ]),

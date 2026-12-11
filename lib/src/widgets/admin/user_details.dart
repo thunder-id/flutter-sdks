@@ -7,6 +7,7 @@ import 'dart:convert';
 import 'package:flutter/widgets.dart';
 
 import '../../management/management_display.dart';
+import '../../management/user_credential_reset.dart';
 import '../../models/management/administration.dart';
 import '../../models/management/entity_type.dart';
 import '../../models/management/group.dart';
@@ -22,6 +23,7 @@ import 'internal/admin_context.dart';
 import 'internal/admin_inputs.dart';
 import 'internal/admin_parts.dart';
 import 'internal/user_attribute_verification_parts.dart';
+import 'internal/user_credential_reset_parts.dart';
 
 String _stringify(Object? value) {
   if (value == null) return '';
@@ -37,7 +39,10 @@ String _stringify(Object? value) {
 /// runtime state, so they apply to read-only users too. When the server reports the user's
 /// verified attributes, each contact attribute with a record, or typed email or mobile in
 /// [userSchema], shows Verified or Unverified. With [onSendVerification], an unverified
-/// email-typed attribute of a user that is not read-only offers a verification link.
+/// email-typed attribute of a user that is not read-only offers a verification link. With
+/// [onSendCredentialReset], each name in [resettableCredentials] offers a reset link in a
+/// Credentials panel; each send asks for confirmation first, and the action is disabled while the
+/// account is suspended or expired.
 class BaseUserDetails extends StatefulWidget {
   final ManagedUser? user;
   final List<MembershipGroup> groups;
@@ -75,10 +80,21 @@ class BaseUserDetails extends StatefulWidget {
   /// What the last sent verification link reported. Its masked destination is shown in a success
   /// message.
   final UserAttributeVerificationResult? sentVerification;
+
+  /// The credentials a reset link can be sent for, such as from
+  /// [AdminCredentialReset.resettableCredentials]. Shown only with [onSendCredentialReset].
+  final List<String> resettableCredentials;
+
+  /// Sends the user a link to set a new value for the given credential.
+  final ValueChanged<String>? onSendCredentialReset;
+  final bool isSendingCredentialReset;
+
+  /// The credential the last reset link was sent for, shown in a success message.
+  final String? sentCredentialReset;
   final List<Widget> actions;
   final ThunderIDPreferences? preferences;
 
-  /// Builds custom UI in place of the default view, from the user, their visible attributes and groups, their verification status, the loading and error state, and the allowed actions.
+  /// Builds custom UI in place of the default view, from the user, their visible attributes and groups, their verification status, the credentials a reset link can be sent for, the loading and error state, and the allowed actions.
   final AdminWidgetBuilder<UserDetailsState>? builder;
 
   const BaseUserDetails({
@@ -99,6 +115,10 @@ class BaseUserDetails extends StatefulWidget {
     this.onSendVerification,
     this.isSendingVerification = false,
     this.sentVerification,
+    this.resettableCredentials = const [],
+    this.onSendCredentialReset,
+    this.isSendingCredentialReset = false,
+    this.sentCredentialReset,
     this.actions = const [],
     this.preferences,
     this.builder,
@@ -112,10 +132,18 @@ class _BaseUserDetailsState extends State<BaseUserDetails> {
   Map<String, String>? _draft;
   String? _sendingAttribute;
 
+  // A save, send, lifecycle action or deletion in flight blocks the others.
+  bool get _isBusy =>
+      widget.isUpdating ||
+      widget.isSendingVerification ||
+      widget.isSendingCredentialReset ||
+      widget.isRunningLifecycleAction ||
+      widget.isDeleting;
+
   /// Sends a link for one of [sendable]; `null` while saving or sending.
   ValueChanged<String>? _sendAction(Set<String> sendable) {
     final onSend = widget.onSendVerification;
-    if (sendable.isEmpty || widget.isUpdating || widget.isSendingVerification || onSend == null) return null;
+    if (sendable.isEmpty || _isBusy || onSend == null) return null;
     return (name) {
       if (!sendable.contains(name)) return;
       setState(() => _sendingAttribute = name);
@@ -136,6 +164,12 @@ class _BaseUserDetailsState extends State<BaseUserDetails> {
       canSend: widget.onSendVerification != null,
     );
     final sendAction = _sendAction(sendable);
+    final reset = credentialResetOffer(
+      user,
+      widget.resettableCredentials,
+      widget.onSendCredentialReset,
+      isBlocked: widget.isLoading || _isBusy,
+    );
     if (builder != null) {
       final isWritable = user != null && !user.isReadOnly;
       return builder(
@@ -165,6 +199,11 @@ class _BaseUserDetailsState extends State<BaseUserDetails> {
           onSendVerification: sendAction,
           isSendingVerification: widget.isSendingVerification,
           sentVerification: widget.sentVerification,
+          resettableCredentials: reset.credentials,
+          credentialResetHeld: reset.isHeld,
+          onSendCredentialReset: reset.send,
+          isSendingCredentialReset: widget.isSendingCredentialReset,
+          sentCredentialReset: widget.sentCredentialReset,
         ),
       );
     }
@@ -196,6 +235,7 @@ class _BaseUserDetailsState extends State<BaseUserDetails> {
     final onLifecycleAction = widget.onLifecycleAction;
     final status = user.status?.value;
     final sent = widget.sentVerification;
+    final sentReset = widget.sentCredentialReset;
 
     return AdminSection(
       ac: ac,
@@ -234,6 +274,12 @@ class _BaseUserDetailsState extends State<BaseUserDetails> {
             ac: ac,
             message: verificationSentMessage(ac, sent),
             identifier: 'thunderid-admin-user-details-verification-sent',
+          )
+        else if (sentReset != null)
+          AdminNotice(
+            ac: ac,
+            message: ac.t('admin.users.details.credentials.sent', {'credential': sentReset}),
+            identifier: 'thunderid-admin-user-details-credential-reset-sent',
           ),
         Row(
           children: [
@@ -258,7 +304,7 @@ class _BaseUserDetailsState extends State<BaseUserDetails> {
                   label: ac.t('admin.users.details.edit.action'),
                   identifier: 'thunderid-action-user-details-edit',
                   variant: AdminButtonVariant.outline,
-                  onPressed: () => setState(() => _draft = Map.of(editable)),
+                  onPressed: _isBusy ? null : () => setState(() => _draft = Map.of(editable)),
                 )
               : null,
           child: draft != null
@@ -291,10 +337,12 @@ class _BaseUserDetailsState extends State<BaseUserDetails> {
                           label: ac.t('admin.users.details.edit.save'),
                           identifier: 'thunderid-action-user-details-edit-save',
                           isLoading: widget.isUpdating,
-                          onPressed: () {
-                            widget.onUpdate?.call({...user.attributes, ...draft});
-                            setState(() => _draft = null);
-                          },
+                          onPressed: _isBusy
+                              ? null
+                              : () {
+                                  widget.onUpdate?.call({...user.attributes, ...draft});
+                                  setState(() => _draft = null);
+                                },
                         ),
                       ],
                     ),
@@ -315,7 +363,7 @@ class _BaseUserDetailsState extends State<BaseUserDetails> {
                               value: _stringify(entry.value),
                               isVerified: user.verifiedAttributes?[entry.key] != null,
                               isSending: widget.isSendingVerification && _sendingAttribute == entry.key,
-                              isUpdating: widget.isUpdating || widget.isSendingVerification,
+                              isUpdating: _isBusy,
                               onSend: sendable.contains(entry.key) ? () => sendAction?.call(entry.key) : null,
                             )
                           else
@@ -333,6 +381,17 @@ class _BaseUserDetailsState extends State<BaseUserDetails> {
             items: [for (final group in widget.groups) AdminChip(id: group.id, label: group.name)],
           ),
         ),
+        if (reset.credentials.isNotEmpty)
+          AdminCredentialResetPanel(
+            key: ValueKey('credential-reset-${user.id}'),
+            ac: ac,
+            block: 'user-details',
+            userName: displayName,
+            credentials: reset.credentials,
+            isHeld: reset.isHeld,
+            isSending: widget.isSendingCredentialReset,
+            onSend: reset.send,
+          ),
       ],
     );
   }
@@ -342,7 +401,8 @@ class _BaseUserDetailsState extends State<BaseUserDetails> {
 ///
 /// Changing data is off by default: set [deletable] to offer delete (with confirmation),
 /// [editable] to offer editing the user's string attributes, [lifecycleActions] to offer
-/// suspend, unsuspend and unlock, and [attributeVerification] to offer sending a verification link.
+/// suspend, unsuspend and unlock, [attributeVerification] to offer sending a verification link,
+/// and [credentialReset] to offer sending a credential reset link.
 class UserDetails extends StatefulWidget {
   final String userId;
   final bool deletable;
@@ -362,6 +422,15 @@ class UserDetails extends StatefulWidget {
   /// needs a token that may read the server configuration.
   final bool attributeVerification;
 
+  /// Whether a link can be sent to the user to set a new value for a text credential in their
+  /// type, such as a password. It runs the administrator-initiated reset flow the server
+  /// configures (`adminUserCredentialResetFlow`), and is offered only when it configures one. The
+  /// handle and the user type are read only while this is on; reading the handle needs a token
+  /// that may read the server configuration. Sending needs permission to update the user, and asks
+  /// for confirmation first, since the current value stops working once the link is sent. Off by
+  /// default.
+  final bool credentialReset;
+
   /// How the delete runs. [AdministrationMode.flow] runs the user deletion flow the server
   /// configures, which revokes the user's grants and ends their sessions before the record goes.
   final AdministrationMode administrationMode;
@@ -380,6 +449,7 @@ class UserDetails extends StatefulWidget {
     this.editable = false,
     this.lifecycleActions = false,
     this.attributeVerification = false,
+    this.credentialReset = false,
     this.administrationMode = AdministrationMode.native,
     this.onDeleted,
     this.hiddenAttributes = const {'password'},
@@ -392,6 +462,8 @@ class UserDetails extends StatefulWidget {
   State<UserDetails> createState() => _UserDetailsState();
 }
 
+enum _Send { update, verification, reset, lifecycle, delete }
+
 class _UserDetailsState extends AdminConnectedState<UserDetails> {
   ResourceQuery<ManagedUser>? _user;
   ResourceQuery<ManagementPage<MembershipGroup>>? _groups;
@@ -400,8 +472,25 @@ class _UserDetailsState extends AdminConnectedState<UserDetails> {
   AdminLifecycleBinding? _lifecycle;
   ResourceMutation<SendUserAttributeVerificationVariables, UserAttributeVerificationResult>? _verification;
   ResourceQuery<Map<String, String>>? _verificationHandle;
+  ResourceMutation<SendUserCredentialResetVariables, String>? _reset;
+  ResourceQuery<Map<String, String>>? _resetHandle;
   ResourceQuery<ManagedUserTypeDetails?>? _userType;
   String? _userTypeHandle;
+  // Requests in flight per user; outlives a rebind, which cannot cancel them.
+  final List<(String, _Send)> _inFlight = [];
+
+  bool _sending(String userId, [_Send? kind]) =>
+      _inFlight.any((s) => s.$1 == userId && (kind == null || s.$2 == kind));
+
+  void _track(String userId, _Send kind, Future<Object?> request) {
+    _inFlight.add((userId, kind));
+    unawaited(
+      request.whenComplete(() {
+        _inFlight.remove((userId, kind));
+        if (mounted) setState(() {});
+      }),
+    );
+  }
 
   @override
   void bind(ManagementResources resources) {
@@ -420,6 +509,8 @@ class _UserDetailsState extends AdminConnectedState<UserDetails> {
     _verificationHandle = own(
       resources.adminAttributeVerificationHandleQuery(enabled: widget.attributeVerification),
     );
+    _reset = own(resources.sendUserCredentialResetMutation());
+    _resetHandle = own(resources.adminUserCredentialResetHandleQuery(enabled: widget.credentialReset));
     _lifecycle = AdminLifecycleBinding(
       resources,
       AccountLifecycleSubjectKind.user,
@@ -428,10 +519,24 @@ class _UserDetailsState extends AdminConnectedState<UserDetails> {
     );
   }
 
-  /// Reads the user's type by handle when it changes, while verification is on.
+  // Read live, not from build, so a second call before the next frame is refused.
+  bool get _isBusy =>
+      (_update?.isLoading ?? false) ||
+      (_user?.isLoading ?? false) ||
+      (_verification?.isLoading ?? false) ||
+      (_reset?.isLoading ?? false) ||
+      _sending(widget.userId) ||
+      (_lifecycle?.isRunning ?? false) ||
+      (_delete?.isLoading ?? false);
+
+  /// Reads the user's type by handle when it changes, while verification or the reset is on.
   void _syncUserType() {
     final resources = this.resources;
-    final handle = verificationUserTypeHandle(_user?.data, attributeVerification: widget.attributeVerification);
+    final handle = detailsUserTypeHandle(
+      _user?.data,
+      attributeVerification: widget.attributeVerification,
+      credentialReset: widget.credentialReset,
+    );
     if (resources == null || handle == _userTypeHandle) return;
     release(_userType);
     _userTypeHandle = handle;
@@ -444,6 +549,7 @@ class _UserDetailsState extends AdminConnectedState<UserDetails> {
     if (oldWidget.userId != widget.userId ||
         oldWidget.lifecycleActions != widget.lifecycleActions ||
         oldWidget.attributeVerification != widget.attributeVerification ||
+        oldWidget.credentialReset != widget.credentialReset ||
         oldWidget.administrationMode != widget.administrationMode) {
       rebind();
     }
@@ -461,12 +567,21 @@ class _UserDetailsState extends AdminConnectedState<UserDetails> {
       enabled: widget.attributeVerification,
       configuredFlows: _verificationHandle?.data,
     );
+    final reset = _reset;
+    final resetHandle = adminCredentialResetFlowHandle(
+      enabled: widget.credentialReset,
+      configuredFlows: _resetHandle?.data,
+    );
     final userType = _userType?.data;
-    final isUpdating = (update?.isLoading ?? false) || (_user?.isLoading ?? false);
+    final schema = userType != null && userType.handle == user?.type ? userType.schema : null;
+    final isUpdating =
+        (update?.isLoading ?? false) || (_user?.isLoading ?? false) || _sending(widget.userId, _Send.update);
+    // A callback kept past a rebind or unmount does nothing.
+    final userId = widget.userId;
     return BaseUserDetails(
       user: user,
       groups: _groups?.data?.items ?? const [],
-      userSchema: userType != null && userType.handle == user?.type ? userType.schema : null,
+      userSchema: widget.attributeVerification ? schema : null,
       isLoading: _user?.isLoading ?? !providerFailed,
       error: providerFailed
           ? ac.t('admin.users.details.error')
@@ -474,23 +589,37 @@ class _UserDetailsState extends AdminConnectedState<UserDetails> {
               toManagementErrorMessage(ac.t, delete?.error, 'admin.users.details.delete.error') ??
               toManagementErrorMessage(ac.t, update?.error, 'admin.users.details.edit.error') ??
               toManagementErrorMessage(ac.t, verification?.error, 'admin.users.details.verification.error') ??
+              toManagementErrorMessage(ac.t, reset?.error, 'admin.users.details.credentials.error') ??
               lifecycle?.error(ac) ??
               toManagementErrorMessage(
                 ac.t,
-                _verificationHandle?.error ?? _userType?.error,
+                _verificationHandle?.error ?? (widget.attributeVerification ? _userType?.error : null),
                 'admin.users.details.verification.load_error',
+              ) ??
+              toManagementErrorMessage(
+                ac.t,
+                _resetHandle?.error ?? (widget.credentialReset ? _userType?.error : null),
+                'admin.users.details.credentials.load_error',
               ),
-      isDeleting: delete?.isLoading ?? false,
-      onDelete: widget.deletable && delete != null ? () => unawaited(delete.mutate(widget.userId)) : null,
+      isDeleting: (delete?.isLoading ?? false) || _sending(userId, _Send.delete),
+      onDelete: widget.deletable && delete != null
+          ? () {
+              if (!mounted || !identical(delete, _delete)) return;
+              _track(userId, _Send.delete, delete.mutate(userId));
+            }
+          : null,
       isUpdating: isUpdating,
       onUpdate: widget.editable && update != null && user != null
           ? (attributes) {
-              if (update.isLoading || (verification?.isLoading ?? false)) return;
+              if (!mounted || _isBusy || !identical(update, _update)) return;
               verification?.reset();
-              unawaited(
+              reset?.reset();
+              _track(
+                userId,
+                _Send.update,
                 update.mutate(
                   (
-                    userId: widget.userId,
+                    userId: userId,
                     data: UpdateManagedUserRequest(attributes: attributes, ouId: user.ouId, type: user.type),
                   ),
                 ),
@@ -498,15 +627,38 @@ class _UserDetailsState extends AdminConnectedState<UserDetails> {
             }
           : null,
       lifecycleActions: lifecycle?.actions(user?.status?.value) ?? const [],
-      onLifecycleAction: lifecycle?.handler(widget.userId),
-      isRunningLifecycleAction: lifecycle?.isRunning ?? false,
-      isSendingVerification: verification?.isLoading ?? false,
+      onLifecycleAction: lifecycle?.handler(userId) == null
+          ? null
+          : (action, operatorNote) {
+              if (!mounted || !identical(lifecycle, _lifecycle)) return;
+              _track(userId, _Send.lifecycle, lifecycle!.start(userId, action, operatorNote));
+            },
+      isRunningLifecycleAction: (lifecycle?.isRunning ?? false) || _sending(userId, _Send.lifecycle),
+      isSendingVerification: (verification?.isLoading ?? false) || _sending(userId, _Send.verification),
       sentVerification: verification?.data,
       onSendVerification: verification != null && verificationHandle != null
           ? (attribute) {
-              if (isUpdating || verification.isLoading) return;
+              if (!mounted || _isBusy || !identical(verification, _verification)) return;
+              update?.reset();
+              reset?.reset();
               verification.reset();
-              unawaited(verification.mutate((userId: widget.userId, attribute: attribute, handle: verificationHandle)));
+              _track(
+                userId,
+                _Send.verification,
+                verification.mutate((userId: userId, attribute: attribute, handle: verificationHandle)),
+              );
+            }
+          : null,
+      resettableCredentials: AdminCredentialReset.resettableCredentials(schema),
+      isSendingCredentialReset: (reset?.isLoading ?? false) || _sending(userId, _Send.reset),
+      sentCredentialReset: reset?.data,
+      onSendCredentialReset: reset != null && resetHandle != null
+          ? (credential) {
+              if (!mounted || _isBusy || !identical(reset, _reset)) return;
+              update?.reset();
+              verification?.reset();
+              reset.reset();
+              _track(userId, _Send.reset, reset.mutate((userId: userId, credential: credential, handle: resetHandle)));
             }
           : null,
       hiddenAttributes: widget.hiddenAttributes,
