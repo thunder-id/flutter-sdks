@@ -184,7 +184,7 @@ void main() {
         afterSignInUrl: 'com.example.app://callback',
         telemetry: TelemetryConfig(endpoint: '$_base/telemetry', format: TelemetryFormat.json),
         endpoints: EndpointsConfig(
-          backend: BackendEndpoints(baseUrl: _base, bypass: BackendBypass(urls: ['$_base/applications'])),
+          backend: BackendEndpoints(bypass: BackendBypass(urls: ['$_base/applications'])),
         ),
       ),
     );
