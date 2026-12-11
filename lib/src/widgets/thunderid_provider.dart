@@ -15,6 +15,7 @@ import '../models/user_profile.dart';
 import '../state/granted_permissions.dart';
 import '../state/management_resources.dart';
 import '../state/personal_agent_resources.dart';
+import '../state/session_resources.dart';
 import '../thunderid_client.dart';
 
 /// Provides a [ThunderIDClient] and reactive authentication state to the widget tree.
@@ -97,6 +98,13 @@ class ThunderIDState extends State<ThunderIDProvider> with WidgetsBindingObserve
   /// [initialized] is true.
   PersonalAgentResources get personalAgentResources => _personalAgentResources ??=
       PersonalAgentResources(client, invalidator: managementResources.invalidator);
+
+  SessionResources? _sessionResources;
+
+  /// The state layer over the signed-in user's own sessions. It shares [managementResources]'
+  /// invalidator. Available once [initialized] is true.
+  SessionResources get sessionResources =>
+      _sessionResources ??= SessionResources(client, invalidator: managementResources.invalidator);
 
   /// A [GrantedPermissionsNotifier] over the signed-in user's access token. The caller owns and
   /// disposes it.
@@ -217,6 +225,7 @@ class ThunderIDState extends State<ThunderIDProvider> with WidgetsBindingObserve
     _profileGeneration++;
     _managementResources = null;
     _personalAgentResources = null;
+    _sessionResources = null;
   }
 
   /// Reads the user again after a failed switch. When the session now belongs to another unit,

@@ -437,6 +437,22 @@ final List<CheckDef> checkDefs = [
     },
   ),
   CheckDef(
+    id: 'activeSessions',
+    section: 'Session',
+    name: 'Active sessions',
+    api: 'client.getMeSessions()',
+    run: (sdk, config) async {
+      _requireSignedIn(sdk);
+      final page = await _log.trace(
+        'getMeSessions',
+        () => sdk.client.getMeSessions(),
+        detail: (p) => '${p.totalResults} sessions',
+      );
+      final current = page.sessions.where((session) => session.isCurrent == true).length;
+      return CheckResult.pass('${page.totalResults} active sessions; $current current');
+    },
+  ),
+  CheckDef(
     id: 'verification',
     section: 'Session',
     name: 'Attribute verification',

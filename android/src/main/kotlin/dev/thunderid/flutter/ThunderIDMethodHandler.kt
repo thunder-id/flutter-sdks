@@ -5,6 +5,8 @@ import android.content.Context
 import android.net.Uri
 import io.flutter.plugin.common.MethodChannel.Result
 import dev.thunderid.android.*
+import dev.thunderid.android.api.account.ManagedSession
+import dev.thunderid.android.api.account.ManagedSessionRevocationResponse
 import dev.thunderid.android.api.account.UpdateMeAgentRequest
 import dev.thunderid.android.api.management.AccessStatus
 import dev.thunderid.android.api.management.Agent
@@ -264,6 +266,29 @@ class ThunderIDMethodHandler(private val context: Context) {
                 "suspendAllMeAgents" -> {
                     result.success(mapOf("suspendedCount" to client.suspendAllMeAgents().suspendedCount))
                 }
+                // The native SDK sends the /users/me/sessions calls with the user's token, encodes
+                // the session ID as a path segment and refuses a blank one before any request.
+                "getMeSessions" -> {
+                    val page = client.getMeSessions(
+                        limit = (args["limit"] as? Number)?.toInt(),
+                        offset = (args["offset"] as? Number)?.toInt(),
+                    )
+                    result.success(
+                        mapOf(
+                            "totalResults" to page.totalResults,
+                            "startIndex" to page.startIndex,
+                            "count" to page.count,
+                            "sessions" to page.sessions.map { encodeManagedSession(it) },
+                            "links" to page.links?.map { mapOf("href" to it.href, "rel" to it.rel) },
+                        )
+                    )
+                }
+                "revokeMeSession" -> {
+                    result.success(encodeSessionRevocation(client.revokeMeSession(args["sessionId"] as? String ?: "")))
+                }
+                "revokeMeSessions" -> {
+                    result.success(encodeSessionRevocation(client.revokeMeSessions(args["excludeCurrent"] as? Boolean ?: false)))
+                }
                 "getFlowMeta" -> {
                     val appId = args["applicationId"] as? String ?: ""
                     val language = args["language"] as? String ?: "en-US"
@@ -454,6 +479,42 @@ class ThunderIDMethodHandler(private val context: Context) {
         "isReadOnly" to agent.isReadOnly,
         "status" to agent.status?.let { encodeAccessStatus(it) },
     )
+
+    // Sessions cross the channel in the server's JSON shape, so the Dart models read them as the
+    // other SDKs read the response.
+    private fun encodeManagedSession(session: ManagedSession): Map<String, Any?> = mapOf(
+        "id" to session.id,
+        "subjectId" to session.subjectId,
+        "subjectType" to session.subjectType,
+        "subjectDisplayName" to session.subjectDisplayName,
+        "type" to session.type,
+        "createdAt" to session.createdAt,
+        "authenticatedAt" to session.authenticatedAt,
+        "lastActiveAt" to session.lastActiveAt,
+        "absoluteExpiresAt" to session.absoluteExpiresAt,
+        "idleExpiresAt" to session.idleExpiresAt,
+        "creationIp" to session.creationIp,
+        "lastActiveIp" to session.lastActiveIp,
+        "isCurrent" to session.isCurrent,
+        "userAgent" to session.userAgent,
+        "participants" to session.participants.map { participant ->
+            mapOf(
+                "appId" to participant.appId,
+                "appName" to participant.appName,
+                "appLogoUrl" to participant.appLogoUrl,
+                "firstJoinedAt" to participant.firstJoinedAt,
+                "lastActiveAt" to participant.lastActiveAt,
+                "ouId" to participant.ouId,
+                "type" to participant.type,
+                "channel" to participant.channel,
+                "credentials" to participant.credentials,
+                "notification" to participant.notification,
+            )
+        },
+    )
+
+    private fun encodeSessionRevocation(response: ManagedSessionRevocationResponse) =
+        mapOf("sessions" to response.sessions.map { encodeManagedSession(it) })
 
     private fun encodeAgentOwner(owner: AgentOwner) = mapOf(
         "id" to owner.id,

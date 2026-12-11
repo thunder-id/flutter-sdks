@@ -194,6 +194,23 @@ final class ThunderIDMethodHandler {
             case "suspendAllMeAgents":
                 result(try encodeJSON(try await client.suspendAllMeAgents()))
 
+            // The native SDK sends the /users/me/sessions calls with the user's token, encodes the
+            // session ID as a path segment and refuses a blank one before any request. Sessions
+            // cross the channel in the server's JSON shape; a revocation with no body has none.
+            case "getMeSessions":
+                result(try encodeJSON(try await client.getMeSessions(
+                    limit: args["limit"] as? Int,
+                    offset: args["offset"] as? Int
+                )))
+
+            case "revokeMeSession":
+                result(try encodeJSON(try await client.revokeMeSession(sessionId: args["sessionId"] as? String ?? "")))
+
+            case "revokeMeSessions":
+                result(try encodeJSON(try await client.revokeMeSessions(
+                    excludeCurrent: args["excludeCurrent"] as? Bool ?? false
+                )))
+
             case "getFlowMeta":
                 let appId = args["applicationId"] as? String ?? ""
                 let language = args["language"] as? String ?? "en-US"
