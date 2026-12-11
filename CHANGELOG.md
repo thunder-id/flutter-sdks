@@ -1,3 +1,11 @@
+## 1.13.0
+
+### 🚀 Features
+* Switch organization units, on a backend through its ouSwitch endpoint and through the native SDKs by @brionmario in https://github.com/thunder-id/flutter-sdks/pull/74
+* Add the ActiveSessions widget by @UdeshAthukorala in https://github.com/thunder-id/flutter-sdks/pull/91
+
+**Full Changelog**: https://github.com/thunder-id/flutter-sdks/compare/v1.12.0...v1.13.0
+
 ## 1.12.0
 
 ### ✨ Improvements
