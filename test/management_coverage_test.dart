@@ -975,6 +975,60 @@ void main() {
       );
     });
 
+    test('creates a credential issuer under vc-issuer', () async {
+      final server = FakeServer(resource: {'id': 'c-1', 'name': 'PID issuer'});
+
+      final connection = await clientFor(server).createConnection(
+        ConnectionType.vcIssuer,
+        const ConnectionRequest(
+          name: 'PID issuer',
+          settings: {
+            'credentialIssuer': 'https://issuer.example',
+            'subjectClaim': 'sub',
+            'trustedCertificates': ['-----BEGIN CERTIFICATE-----'],
+          },
+        ),
+      );
+
+      expect(server.requests.single.method, 'POST');
+      expect(server.requests.single.url.path, '/connections/vc-issuer');
+      expect(jsonDecode(server.requests.single.body!), {
+        'credentialIssuer': 'https://issuer.example',
+        'subjectClaim': 'sub',
+        'trustedCertificates': ['-----BEGIN CERTIFICATE-----'],
+        'name': 'PID issuer',
+      });
+      expect(connection.type, ConnectionType.vcIssuer);
+    });
+
+    test('parses a credential issuer as listed, and the definitions that use it', () async {
+      expect(ConnectionType.fromValue('vc-issuer'), ConnectionType.vcIssuer);
+
+      final instance = ConnectionInstance.fromJson({
+        'id': 'c-1',
+        'name': 'PID issuer',
+        'type': 'vc-issuer',
+        'categories': ['credential-issuer'],
+      });
+      expect(instance.type, ConnectionType.vcIssuer);
+      expect(instance.categories, ['credential-issuer']);
+
+      final client = ThunderIDManagementClient(
+        baseUrl: baseUrl,
+        fetcher: (request) async {
+          expect(request.url.path, '/connections/vc-issuer/c-1/usages');
+          return json({
+            'count': 1,
+            'usages': [
+              {'id': 'pd-1', 'displayName': 'PID', 'resourceType': 'presentationDefinition'},
+            ],
+          });
+        },
+      );
+      final usages = await client.getConnectionUsages(ConnectionType.vcIssuer, 'c-1');
+      expect(usages.usages.single.resourceType, 'presentationDefinition');
+    });
+
     test('refuses usages for an HTTP connection without sending anything', () async {
       final server = FakeServer();
 
