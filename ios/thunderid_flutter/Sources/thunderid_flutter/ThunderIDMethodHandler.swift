@@ -211,6 +211,34 @@ final class ThunderIDMethodHandler {
                     excludeCurrent: args["excludeCurrent"] as? Bool ?? false
                 )))
 
+            // The native SDK sends the /users/me/passkeys calls with the user's token, encodes the
+            // passkey ID as a path segment and refuses a blank one before any request. The device
+            // creates the passkey in between, through performPasskeyRegistration.
+            case "getMePasskeys":
+                result(try encodeJSON(try await client.getMePasskeys()))
+
+            case "startMePasskeyRegistration":
+                let start = try await client.startMePasskeyRegistration(
+                    relyingPartyId: args["relyingPartyId"] as? String
+                )
+                result([
+                    // A JSON string, the form performPasskeyRegistration takes.
+                    "publicKeyCredentialCreationOptions": try start.creationOptionsJson(),
+                    "sessionToken": start.sessionToken
+                ])
+
+            case "finishMePasskeyRegistration":
+                let passkey = try await client.finishMePasskeyRegistration(
+                    credential: buildPasskeyRegistrationCredential(from: args["credential"] as? [String: Any] ?? [:]),
+                    sessionToken: args["sessionToken"] as? String ?? "",
+                    name: args["name"] as? String
+                )
+                result(try encodeJSON(passkey))
+
+            case "deleteMePasskey":
+                try await client.deleteMePasskey(passkeyId: args["passkeyId"] as? String ?? "")
+                result(nil)
+
             case "getFlowMeta":
                 let appId = args["applicationId"] as? String ?? ""
                 let language = args["language"] as? String ?? "en-US"
@@ -221,10 +249,30 @@ final class ThunderIDMethodHandler {
                 result(FlutterMethodNotImplemented)
             }
         } catch let error as ThunderIDError {
-            result(FlutterError(code: error.code.rawValue, message: error.message, details: nil))
+            // The server's own error code, such as PSK-1016, goes with the refusal so the Dart layer can
+            // show a message specific to it.
+            result(FlutterError(
+                code: error.code.rawValue,
+                message: error.message,
+                details: error.serverError.map { ["serverErrorCode": $0.code] }
+            ))
         } catch {
             result(FlutterError(code: "UNKNOWN_ERROR", message: error.localizedDescription, details: nil))
         }
+    }
+
+    // The credential crosses the channel in the WebAuthn JSON shape the server reads.
+    private func buildPasskeyRegistrationCredential(from map: [String: Any]) -> PasskeyRegistrationCredential {
+        let response = map["response"] as? [String: Any] ?? [:]
+        return PasskeyRegistrationCredential(
+            id: map["id"] as? String ?? "",
+            rawId: map["rawId"] as? String,
+            response: PasskeyRegistrationCredential.Response(
+                attestationObject: response["attestationObject"] as? String ?? "",
+                clientDataJSON: response["clientDataJSON"] as? String ?? ""
+            ),
+            type: map["type"] as? String ?? "public-key"
+        )
     }
 
     // MARK: - Federated auth (TRIGGER actions)

@@ -41,8 +41,10 @@ void main() {
   late List<MethodCall> calls;
   late Future<Object?> Function() getUser;
   late Future<Object?> Function() switchUnit;
+  late bool signedIn;
 
   setUp(() {
+    signedIn = true;
     profileReads = [];
     calls = [];
     getUser = () => Future.value({'sub': 'user-1', 'ouId': 'ou-1'});
@@ -54,8 +56,9 @@ void main() {
       calls.add(call);
       switch (call.method) {
         case 'initialize':
-        case 'isSignedIn':
           return Future.value(true);
+        case 'isSignedIn':
+          return Future.value(signedIn);
         case 'getUser':
           return getUser();
         case 'getUserProfile':
@@ -180,5 +183,35 @@ void main() {
     expect(state.user!.claims['ouId'], 'ou-1');
     expect(state.managementResources, same(before));
     expect(binds, hasLength(1));
+  });
+
+  testWidgets('a sign-out or a change of user starts the management state over', (tester) async {
+    final key = GlobalKey<ThunderIDState>();
+    final binds = <ManagementResources>[];
+    await tester.pumpWidget(ThunderIDProvider(key: key, config: _config, child: _Bound(binds)));
+    await tester.pumpAndSettle();
+    final state = key.currentState!;
+    final passkeysBefore = state.passkeyResources;
+    expect(binds, hasLength(1));
+
+    // The same user read again keeps what is bound.
+    await state.refresh();
+    await tester.pump();
+    expect(binds, hasLength(1));
+
+    signedIn = false;
+    await state.refresh();
+    await tester.pump();
+    expect(state.isSignedIn, isFalse);
+    expect(binds, hasLength(2));
+    expect(state.passkeyResources, isNot(same(passkeysBefore)));
+
+    signedIn = true;
+    getUser = () => Future.value({'sub': 'user-2', 'ouId': 'ou-1'});
+    await state.refresh();
+    await tester.pump();
+    expect(state.user!.sub, 'user-2');
+    expect(binds, hasLength(3));
+    expect(binds.last, same(state.managementResources));
   });
 }

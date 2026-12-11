@@ -7,6 +7,7 @@ import 'package:thunderid_flutter/thunderid_flutter.dart';
 import 'active_sessions_stories.dart';
 import 'admin_stories.dart';
 import 'custom_render_stories.dart';
+import 'passkey_stories.dart';
 import 'personal_agent_stories.dart';
 import 'theme.dart';
 
@@ -336,6 +337,7 @@ final List<ComponentDef> componentDefs = [
   ),
   ...personalAgentComponentDefs,
   ...activeSessionsComponentDefs,
+  ...passkeyComponentDefs,
   ComponentDef(
     id: 'languageSwitcher',
     name: 'LanguageSwitcher',
