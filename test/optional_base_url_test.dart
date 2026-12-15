@@ -135,11 +135,11 @@ void main() {
         afterSignInUrl: 'com.example.app://callback',
         endpoints: EndpointsConfig(
           wellKnown: _wellKnown,
-          backend: BackendEndpoints(baseUrl: 'https://app.example.com'),
+          backend: BackendEndpoints(),
         ),
       );
-      expect(() => resolveBackendEndpoints(config), _invalidConfiguration(contains('baseUrl is required')));
-      await expectLater(client.initialize(config), _invalidConfiguration(contains('baseUrl is required')));
+      expect(() => resolveBackendEndpoints(config), _invalidConfiguration(contains('baseUrl must be an HTTPS URL')));
+      await expectLater(client.initialize(config), _invalidConfiguration(contains('baseUrl must be an HTTPS URL')));
       expect(log, isEmpty);
     });
   });
