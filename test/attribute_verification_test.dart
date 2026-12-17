@@ -193,6 +193,63 @@ void main() {
     });
   });
 
+  group('UsersMeMetaResponse', () {
+    test('reads the schema and the flows', () {
+      final meta = model.UsersMeMetaResponse.fromMap({
+        'schema': {
+          'email': {'type': 'email'},
+        },
+        'flows': {
+          'attributeVerification': {'handle': 'h'},
+        },
+      });
+
+      expect(meta.schema['email']?.type, 'email');
+      expect(meta.flows, const model.SelfFlows(attributeVerification: model.SelfFlow(handle: 'h')));
+    });
+
+    for (final (name, body) in <(String, Map<Object?, Object?>)>[
+      ('no flows', {}),
+      ('null flows', {'flows': null}),
+      ('flows of another shape', {'flows': 'h'}),
+      ('an entry of another shape', {
+        'flows': {'attributeVerification': 'h'},
+      }),
+      ('a handle of another type', {
+        'flows': {
+          'attributeVerification': {'handle': 7},
+        },
+      }),
+    ]) {
+      test('reads $name as no flow named, and a missing schema as empty', () {
+        final meta = model.UsersMeMetaResponse.fromMap(body);
+
+        expect(meta.flows.attributeVerification, isNull);
+        expect(meta.schema, isEmpty);
+      });
+    }
+  });
+
+  group('AttributeVerification.resolveFlowHandle', () {
+    const named = model.SelfFlows(attributeVerification: model.SelfFlow(handle: 'server-flow'));
+
+    test("prefers the app's handle", () {
+      expect(AttributeVerification.resolveFlowHandle('app-flow', named), 'app-flow');
+    });
+
+    test('takes the server handle when the app names none or a blank one', () {
+      expect(AttributeVerification.resolveFlowHandle(null, named), 'server-flow');
+      expect(AttributeVerification.resolveFlowHandle(' ', named), 'server-flow');
+    });
+
+    test('falls back to the shipped flow when neither names one', () {
+      const blank = model.SelfFlows(attributeVerification: model.SelfFlow(handle: ''));
+      expect(AttributeVerification.resolveFlowHandle(null, null), AttributeVerification.defaultFlowHandle);
+      expect(AttributeVerification.resolveFlowHandle(null, const model.SelfFlows()), AttributeVerification.defaultFlowHandle);
+      expect(AttributeVerification.resolveFlowHandle('', blank), AttributeVerification.defaultFlowHandle);
+    });
+  });
+
   group('AttributeVerification', () {
     const schema = {
       'email': model.AttributeSchema(type: 'email'),

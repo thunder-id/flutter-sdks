@@ -623,6 +623,15 @@ class ThunderIDClient {
     };
   }
 
+  /// The signed-in user's `GET /users/me/meta`: the attribute schema and the self-service flows the
+  /// server names, such as the attribute verification flow.
+  Future<UsersMeMetaResponse> getUserMeta() async {
+    _requireInitialized();
+    _refuseOnBackend('getUserMeta');
+    _requireBaseUrl('getUserMeta');
+    return UsersMeMetaResponse.fromMap(await _channel.invokeMap('getUserMeta'));
+  }
+
   /// Saves [payload] as the signed-in user's attributes via `PUT /users/me`.
   ///
   /// The server replaces the whole attribute set, so [payload] must carry every

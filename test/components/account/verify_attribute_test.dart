@@ -118,6 +118,12 @@ class _Harness {
   final verifyResponses = <Object? Function(MethodCall call)>[];
   String schemaType = 'email';
   Completer<Object?>? schemaReply;
+
+  /// The `flows` member of `/users/me/meta`; null leaves it out.
+  Object? metaFlows;
+
+  /// Fails the `/users/me/meta` read.
+  bool metaFails = false;
   Map<String, Object?>? verifiedAttributes = {};
   bool isReadOnly = false;
   Object? Function(MethodCall call)? onUpdateProfile;
@@ -135,6 +141,14 @@ class _Harness {
           'verifiedAttributes': verifiedAttributes,
       };
 
+  Future<Object?> schema() async {
+    if (schemaReply != null) return schemaReply!.future;
+    return {
+      'email': {'type': schemaType, 'displayName': 'Email'},
+      'mobile_number': {'type': 'mobile', 'displayName': 'Mobile'},
+    };
+  }
+
   void install() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(_channel, (call) async {
@@ -149,10 +163,14 @@ class _Harness {
         case 'getUserProfile':
           return profile('ada@example.com');
         case 'getUserSchema':
-          if (schemaReply != null) return schemaReply!.future;
+          return schema();
+        case 'getUserMeta':
+          if (metaFails) {
+            throw PlatformException(code: 'NETWORK_ERROR', message: 'down');
+          }
           return {
-            'email': {'type': schemaType, 'displayName': 'Email'},
-            'mobile_number': {'type': 'mobile', 'displayName': 'Mobile'},
+            'schema': await schema(),
+            if (metaFlows != null) 'flows': metaFlows,
           };
         case 'getFlowMeta':
           return _flowMeta;
@@ -253,6 +271,77 @@ void main() {
   });
 
   group('VerifyAttribute', () {
+    group('flow handle', () {
+      Future<String?> startedHandle(WidgetTester tester, Widget widget) async {
+        h.verifyResponses.add((_) => _codeStep());
+        await tester.pumpWidget(_app(widget));
+        await _settle(tester);
+        return h.verifyCalls.isEmpty
+            ? null
+            : (h.verifyCalls.single.arguments as Map)['handle'] as String?;
+      }
+
+      testWidgets('starts the flow /users/me/meta names', (tester) async {
+        h.metaFlows = {
+          'attributeVerification': {'handle': 'email-link-self-verification'},
+        };
+        expect(
+          await startedHandle(tester, const VerifyAttribute(attribute: 'email')),
+          'email-link-self-verification',
+        );
+        expect(h.calls.where((c) => c.method == 'getUserMeta'), hasLength(1));
+      });
+
+      testWidgets('starts the flow the app names over the server', (tester) async {
+        h.metaFlows = {
+          'attributeVerification': {'handle': 'email-link-self-verification'},
+        };
+        expect(
+          await startedHandle(
+            tester,
+            const VerifyAttribute(attribute: 'email', flowHandle: 'app-flow'),
+          ),
+          'app-flow',
+        );
+      });
+
+      for (final (name, flows) in [
+        ('names no flows', null),
+        ('names a blank handle', {
+          'attributeVerification': {'handle': '  '},
+        }),
+        ('names the entry in another shape', {
+          'attributeVerification': 'email-link-self-verification',
+        }),
+      ]) {
+        testWidgets('starts the shipped flow when /users/me/meta $name',
+            (tester) async {
+          h.metaFlows = flows;
+          expect(
+            await startedHandle(
+              tester,
+              const VerifyAttribute(attribute: 'email', flowHandle: ' '),
+            ),
+            AttributeVerification.defaultFlowHandle,
+          );
+        });
+      }
+
+      testWidgets('starts no flow when /users/me/meta cannot be read',
+          (tester) async {
+        h.metaFails = true;
+        IAMException? error;
+        expect(
+          await startedHandle(
+            tester,
+            VerifyAttribute(attribute: 'email', onError: (e) => error = e),
+          ),
+          isNull,
+        );
+        expect(error, isNotNull);
+      });
+    });
+
     testWidgets(
         'waits for the schema after provider initialization before starting',
         (tester) async {
@@ -264,7 +353,7 @@ void main() {
         _app(VerifyAttribute(attribute: 'email', onError: (e) => error = e)),
       );
       await _settle(tester);
-      expect(h.calls.any((call) => call.method == 'getUserSchema'), isTrue);
+      expect(h.calls.any((call) => call.method == 'getUserMeta'), isTrue);
       expect(h.verifyCalls, isEmpty);
       expect(error, isNull);
       schema.complete({

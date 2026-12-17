@@ -89,6 +89,70 @@ class AttributeSchema {
       );
 }
 
+/// A self-service flow the server names in `GET /users/me/meta`.
+class SelfFlow {
+  /// Handle to start the flow with.
+  final String handle;
+
+  const SelfFlow({required this.handle});
+
+  /// Reads [value] leniently: anything but a map with a string `handle` reads as not named.
+  static SelfFlow? tryFromMap(Object? value) {
+    final handle = value is Map ? value['handle'] : null;
+    return handle is String ? SelfFlow(handle: handle) : null;
+  }
+
+  @override
+  bool operator ==(Object other) => other is SelfFlow && other.handle == handle;
+
+  @override
+  int get hashCode => handle.hashCode;
+}
+
+/// The self-service flows the server names in `GET /users/me/meta`. An entry it does not name is null.
+class SelfFlows {
+  /// The flow that verifies one of the user's attributes, such as their email address.
+  final SelfFlow? attributeVerification;
+
+  const SelfFlows({this.attributeVerification});
+
+  /// Reads [value] leniently: an entry of another shape reads as not named.
+  factory SelfFlows.fromMap(Object? value) => SelfFlows(
+        attributeVerification:
+            value is Map ? SelfFlow.tryFromMap(value['attributeVerification']) : null,
+      );
+
+  @override
+  bool operator ==(Object other) =>
+      other is SelfFlows && other.attributeVerification == attributeVerification;
+
+  @override
+  int get hashCode => attributeVerification.hashCode;
+}
+
+/// The signed-in user's `GET /users/me/meta`: the attribute schema and the self-service flows.
+class UsersMeMetaResponse {
+  /// The attribute schema, by attribute name. Empty when the server sends none.
+  final Map<String, AttributeSchema> schema;
+
+  /// The self-service flows the server names.
+  final SelfFlows flows;
+
+  const UsersMeMetaResponse({this.schema = const {}, this.flows = const SelfFlows()});
+
+  factory UsersMeMetaResponse.fromMap(Map<dynamic, dynamic> map) {
+    final schema = map['schema'];
+    return UsersMeMetaResponse(
+      schema: {
+        if (schema is Map)
+          for (final entry in schema.entries)
+            if (entry.value is Map) '${entry.key}': AttributeSchema.fromMap(entry.value as Map),
+      },
+      flows: SelfFlows.fromMap(map['flows']),
+    );
+  }
+}
+
 /// The platform channel decodes nested containers as `Map<Object?, Object?>`, so a
 /// plain `cast` only fixes the outermost level. Normalizing once on the way in lets
 /// every downstream reader treat attributes as `Map<String, dynamic>`.

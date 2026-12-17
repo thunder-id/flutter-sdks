@@ -152,6 +152,13 @@ final class ThunderIDMethodHandler {
                 let schema = try await client.getUserSchema()
                 result(schema.mapValues { encodeAttributeSchema($0) })
 
+            case "getUserMeta":
+                let meta = try await client.getUserMeta()
+                let flows: [String: Any?] = [
+                    "attributeVerification": meta.flows.attributeVerification.map { ["handle": $0.handle] }
+                ]
+                result(["schema": meta.schema.mapValues { encodeAttributeSchema($0) }, "flows": flows])
+
             case "updateUserProfile":
                 let payload = args["payload"] as? [String: Any] ?? [:]
                 let profile = try await client.updateUserProfile(payload: payload)
