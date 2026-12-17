@@ -111,10 +111,12 @@ class VerifyAttributeState {
 }
 
 /// Verifies one of the signed-in user's attributes, such as their email address, by running a
-/// self attribute verification flow, named by [flowHandle]. The flow picks the email or mobile path
-/// from the attribute's type, sends a code or a link to the stored value, and the component renders
-/// the steps it describes. Once the server records the verification, and when the user selects
-/// Done after a link, it re-reads the profile so [ThunderIDState.user] shows the new status.
+/// self attribute verification flow: the one named by [flowHandle], or when that is null or blank
+/// the one `GET /users/me/meta` names, or the shipped flow when it names none. The flow picks the
+/// email or mobile path from the attribute's type, sends a code or a link to the stored value, and
+/// the component renders the steps it describes. Once the server records the verification, and
+/// when the user selects Done after a link, it re-reads the profile so [ThunderIDState.user] shows
+/// the new status.
 ///
 /// It waits for the user schema, and refuses an attribute the schema does not declare as an `email`
 /// or `mobile` property without a request. Starting sends a message, so each showing starts one
@@ -125,7 +127,7 @@ class VerifyAttributeState {
 /// refreshed.
 class VerifyAttribute extends StatelessWidget {
   final String attribute;
-  final String flowHandle;
+  final String? flowHandle;
   final String? attributeDisplayName;
 
   /// Called once the server has recorded the verification and the profile was read again.
@@ -150,7 +152,7 @@ class VerifyAttribute extends StatelessWidget {
   const VerifyAttribute({
     super.key,
     required this.attribute,
-    this.flowHandle = AttributeVerification.defaultFlowHandle,
+    this.flowHandle,
     this.attributeDisplayName,
     this.onComplete,
     this.onDone,
@@ -294,7 +296,9 @@ class _Notice extends StatelessWidget {
 /// again before [onComplete], and the status comes only from the server.
 class BaseVerifyAttribute extends StatefulWidget {
   final String attribute;
-  final String flowHandle;
+
+  /// The flow to start; null or blank starts the one `GET /users/me/meta` names, or the shipped flow.
+  final String? flowHandle;
   final String? attributeDisplayName;
 
   /// Called once the server has recorded the verification and the profile was read again.
@@ -316,7 +320,7 @@ class BaseVerifyAttribute extends StatefulWidget {
     super.key,
     required this.attribute,
     required this.builder,
-    this.flowHandle = AttributeVerification.defaultFlowHandle,
+    this.flowHandle,
     this.attributeDisplayName,
     this.onComplete,
     this.onDone,
@@ -359,12 +363,14 @@ class _BaseVerifyAttributeState extends State<BaseVerifyAttribute> {
     if (!mounted) return;
     final thunder = ThunderIDProvider.of(context);
     try {
+      // One `/users/me/meta` read gives the schema and the flow the server names.
       final results = await Future.wait<Object>([
-        thunder.client.getUserSchema(),
+        thunder.client.getUserMeta(),
         _loadMeta(thunder),
       ]);
       if (!mounted) return;
-      final schema = results[0] as Map<String, AttributeSchema>;
+      final userMeta = results[0] as UsersMeMetaResponse;
+      final schema = userMeta.schema;
       _meta = results[1] as Map<String, dynamic>;
       _displayName =
           widget.attributeDisplayName ?? schema[widget.attribute]?.displayName;
@@ -382,7 +388,7 @@ class _BaseVerifyAttributeState extends State<BaseVerifyAttribute> {
       }
       final response = await thunder.client.verifyAttribute(
         attribute: widget.attribute,
-        handle: widget.flowHandle,
+        handle: AttributeVerification.resolveFlowHandle(widget.flowHandle, userMeta.flows),
       );
       await _handle(response);
     } catch (e) {

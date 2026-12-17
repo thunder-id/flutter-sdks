@@ -10,9 +10,19 @@ import 'user_profile.dart';
 class AttributeVerification {
   AttributeVerification._();
 
-  /// Handle of the self attribute verification flow the server ships, used unless the app names another.
+  /// Handle of the self attribute verification flow the server ships, used when neither the app nor
+  /// `GET /users/me/meta` names another.
   static const String defaultFlowHandle =
       'default-self-attribute-verification-flow';
+
+  /// The handle a self attribute verification starts with: [flowHandle] when the app names one,
+  /// otherwise the flow [selfFlows] names, otherwise [defaultFlowHandle]. A blank handle counts as none.
+  static String resolveFlowHandle(String? flowHandle, SelfFlows? selfFlows) {
+    if (flowHandle != null && flowHandle.trim().isNotEmpty) return flowHandle;
+    final named = selfFlows?.attributeVerification?.handle;
+    if (named != null && named.trim().isNotEmpty) return named;
+    return defaultFlowHandle;
+  }
 
   /// Flow input naming the attribute to verify on the initiating request.
   static const String attributeInput = 'attribute';

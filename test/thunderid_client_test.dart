@@ -8,6 +8,7 @@ import 'package:thunderid_flutter/src/models/organization_unit_switch.dart';
 import 'package:thunderid_flutter/src/models/thunderid_config.dart';
 import 'package:thunderid_flutter/src/models/thunderid_error.dart';
 import 'package:thunderid_flutter/src/models/user.dart';
+import 'package:thunderid_flutter/src/models/user_profile.dart';
 import 'package:thunderid_flutter/src/thunderid_client.dart';
 
 void main() {
@@ -47,6 +48,15 @@ void main() {
                 'type': 'STRING',
                 'required': true,
                 'displayName': 'Email',
+              },
+            };
+          case 'getUserMeta':
+            return <Object?, Object?>{
+              'schema': <Object?, Object?>{
+                'email': <Object?, Object?>{'type': 'email', 'displayName': 'Email'},
+              },
+              'flows': <Object?, Object?>{
+                'attributeVerification': <Object?, Object?>{'handle': 'email-link-self-verification'},
               },
             };
           case 'updateUserProfile':
@@ -175,6 +185,14 @@ void main() {
       expect(schema.keys, ['email']);
       expect(schema['email']?.required, true);
       expect(schema['email']?.displayName, 'Email');
+    });
+
+    test('getUserMeta decodes the schema and the self-service flows', () async {
+      await client.initialize(config);
+      final meta = await client.getUserMeta();
+
+      expect(meta.schema['email']?.displayName, 'Email');
+      expect(meta.flows.attributeVerification, const SelfFlow(handle: 'email-link-self-verification'));
     });
 
     test('updateUserProfile wraps the payload and returns the saved profile', () async {
