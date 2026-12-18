@@ -41,8 +41,12 @@ void main() {
   late List<MethodCall> calls;
   late Future<Object?> Function() getUser;
   late Future<Object?> Function() switchUnit;
+  late bool signedIn;
+  Future<Object?> Function()? signedInRead;
 
   setUp(() {
+    signedIn = true;
+    signedInRead = null;
     profileReads = [];
     calls = [];
     getUser = () => Future.value({'sub': 'user-1', 'ouId': 'ou-1'});
@@ -54,8 +58,9 @@ void main() {
       calls.add(call);
       switch (call.method) {
         case 'initialize':
-        case 'isSignedIn':
           return Future.value(true);
+        case 'isSignedIn':
+          return signedInRead?.call() ?? Future.value(signedIn);
         case 'getUser':
           return getUser();
         case 'getUserProfile':
@@ -123,6 +128,70 @@ void main() {
     expect(state.isLoading, false);
   });
 
+  testWidgets('an older refresh that answers last does not sign the user out', (tester) async {
+    final key = GlobalKey<ThunderIDState>();
+    await tester.pumpWidget(ThunderIDProvider(key: key, config: _config, child: const SizedBox()));
+    await tester.pumpAndSettle();
+    final state = key.currentState!;
+
+    final staleRead = Completer<Object?>();
+    signedInRead = () => staleRead.future;
+    final older = state.refresh();
+    await tester.pump();
+
+    signedInRead = null;
+    await state.refresh();
+    await tester.pump();
+    expect(state.user?.sub, 'user-1');
+
+    staleRead.complete(false);
+    await older;
+    await tester.pump();
+    expect(state.user?.sub, 'user-1');
+    expect(state.isSignedIn, isTrue);
+    expect(state.isLoading, isFalse);
+  });
+
+  testWidgets('a refresh that finds another organization unit starts the session state over', (tester) async {
+    final key = GlobalKey<ThunderIDState>();
+    final binds = <ManagementResources>[];
+    await tester.pumpWidget(ThunderIDProvider(key: key, config: _config, child: _Bound(binds)));
+    await tester.pumpAndSettle();
+    final state = key.currentState!;
+    final passkeysBefore = state.passkeyResources;
+
+    // The app switched through the client, so only a refresh tells the provider.
+    getUser = () => Future.value({'sub': 'user-1', 'ouId': 'ou-2'});
+    await state.refresh();
+    await tester.pump();
+    expect(binds, hasLength(2));
+    expect(state.passkeyResources, isNot(same(passkeysBefore)));
+
+    // The same user in the same unit keeps what is bound.
+    await state.refresh();
+    await tester.pump();
+    expect(binds, hasLength(2));
+  });
+
+  testWidgets('a refresh after a sign-out and sign-in back as the same user starts the session state over',
+      (tester) async {
+    final key = GlobalKey<ThunderIDState>();
+    final binds = <ManagementResources>[];
+    await tester.pumpWidget(ThunderIDProvider(key: key, config: _config, child: _Bound(binds)));
+    await tester.pumpAndSettle();
+    final state = key.currentState!;
+
+    // The app signs out and back in through the client, so the provider sees only the same user.
+    await state.client.signOut();
+    await state.refresh();
+    await tester.pump();
+    expect(binds, hasLength(2));
+
+    await state.refresh();
+    await tester.pump();
+    expect(binds, hasLength(2));
+  });
+
   testWidgets('a switch starts the management state over and mounted components bind again', (tester) async {
     final key = GlobalKey<ThunderIDState>();
     final binds = <ManagementResources>[];
@@ -180,5 +249,35 @@ void main() {
     expect(state.user!.claims['ouId'], 'ou-1');
     expect(state.managementResources, same(before));
     expect(binds, hasLength(1));
+  });
+
+  testWidgets('a sign-out or a change of user starts the management state over', (tester) async {
+    final key = GlobalKey<ThunderIDState>();
+    final binds = <ManagementResources>[];
+    await tester.pumpWidget(ThunderIDProvider(key: key, config: _config, child: _Bound(binds)));
+    await tester.pumpAndSettle();
+    final state = key.currentState!;
+    final passkeysBefore = state.passkeyResources;
+    expect(binds, hasLength(1));
+
+    // The same user read again keeps what is bound.
+    await state.refresh();
+    await tester.pump();
+    expect(binds, hasLength(1));
+
+    signedIn = false;
+    await state.refresh();
+    await tester.pump();
+    expect(state.isSignedIn, isFalse);
+    expect(binds, hasLength(2));
+    expect(state.passkeyResources, isNot(same(passkeysBefore)));
+
+    signedIn = true;
+    getUser = () => Future.value({'sub': 'user-2', 'ouId': 'ou-1'});
+    await state.refresh();
+    await tester.pump();
+    expect(state.user!.sub, 'user-2');
+    expect(binds, hasLength(3));
+    expect(binds.last, same(state.managementResources));
   });
 }

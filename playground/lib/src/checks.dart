@@ -453,6 +453,22 @@ final List<CheckDef> checkDefs = [
     },
   ),
   CheckDef(
+    id: 'passkeys',
+    section: 'Session',
+    name: 'Passkeys',
+    api: 'client.getMePasskeys()',
+    run: (sdk, config) async {
+      _requireSignedIn(sdk);
+      final response = await _log.trace(
+        'getMePasskeys',
+        () => sdk.client.getMePasskeys(),
+        detail: (r) => '${r.passkeys.length} passkeys',
+      );
+      final named = response.passkeys.where((passkey) => passkey.name != null).length;
+      return CheckResult.pass('${response.passkeys.length} passkeys; $named named');
+    },
+  ),
+  CheckDef(
     id: 'verification',
     section: 'Session',
     name: 'Attribute verification',
