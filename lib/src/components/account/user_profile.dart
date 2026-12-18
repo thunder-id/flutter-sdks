@@ -399,21 +399,22 @@ void _ignoreProfile(model.UserProfile? profile) {}
 /// `internal/account_style.dart` for why.
 ///
 /// A stored email address or mobile number shows its verification status, as the server reports
-/// it, and an unverified one a Verify action on its edit page. Verify, or saving a changed email,
-/// pushes a full-screen page running [VerifyAttribute] with the flow named by
-/// [verificationFlowHandle]; closing it returns to the profile with the status read again.
+/// it, and an unverified one a Verify action on its edit page, also after saving a changed value.
+/// Verify pushes a full-screen page running [VerifyAttribute] with the flow named by
+/// [verificationFlowHandle], or when that is null the one `GET /users/me/meta` names, or the shipped
+/// flow; closing it returns to the profile with the status read again.
 class UserProfile extends StatelessWidget {
   final Map<String, List<String>> attributeMapping;
   final VoidCallback? onSaved;
   final VoidCallback? onError;
-  final String verificationFlowHandle;
+  final String? verificationFlowHandle;
 
   const UserProfile({
     super.key,
     this.attributeMapping = const {},
     this.onSaved,
     this.onError,
-    this.verificationFlowHandle = AttributeVerification.defaultFlowHandle,
+    this.verificationFlowHandle,
   });
 
   @override
@@ -666,12 +667,12 @@ class _ProfileFieldEditPageState extends State<_ProfileFieldEditPage> {
 /// way the field editor is pushed, and closes the verification once that page is popped.
 class _VerificationLauncher extends StatefulWidget {
   final UserProfileState state;
-  final String flowHandle;
+  final String? flowHandle;
   final ThunderIDI18n i18n;
 
   const _VerificationLauncher({
     required this.state,
-    required this.flowHandle,
+    this.flowHandle,
     required this.i18n,
   });
 
@@ -747,13 +748,13 @@ class _VerificationLauncherState extends State<_VerificationLauncher> {
 class _VerifyAttributePage extends StatelessWidget {
   final String attribute;
   final String attributeDisplayName;
-  final String flowHandle;
+  final String? flowHandle;
   final String backLabel;
 
   const _VerifyAttributePage({
     required this.attribute,
     required this.attributeDisplayName,
-    required this.flowHandle,
+    this.flowHandle,
     required this.backLabel,
   });
 
