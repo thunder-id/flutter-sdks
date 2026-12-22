@@ -1,3 +1,17 @@
+## 1.13.0
+
+### 🚀 Features
+* Switch organization units, on a backend through its ouSwitch endpoint and through the native SDKs by @brionmario in https://github.com/thunder-id/flutter-sdks/pull/74
+* Add the ActiveSessions widget by @UdeshAthukorala in https://github.com/thunder-id/flutter-sdks/pull/91
+* Move ThunderID Management feature capabilities (Groups, Roles, etc.) by @brionmario in https://github.com/thunder-id/flutter-sdks/pull/64
+* Start the self attribute verification flow the server names by @PasinduYeshan in https://github.com/thunder-id/flutter-sdks/pull/95
+### ✨ Improvements
+* BFF: baseUrl is the backend, and permissions come from the session by @brionmario in https://github.com/thunder-id/flutter-sdks/pull/62
+### 🐛 Bug Fixes
+* Write an agent's name through its attributes by @brionmario in https://github.com/thunder-id/flutter-sdks/pull/58
+
+**Full Changelog**: https://github.com/thunder-id/flutter-sdks/compare/v1.12.0...v1.13.0
+
 ## 1.12.0
 
 ### ✨ Improvements
