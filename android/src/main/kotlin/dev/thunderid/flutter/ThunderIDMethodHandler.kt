@@ -215,6 +215,17 @@ class ThunderIDMethodHandler(private val context: Context) {
                 "getUserSchema" -> {
                     result.success(client.getUserSchema().mapValues { encodeAttributeSchema(it.value) })
                 }
+                "getUserMeta" -> {
+                    val meta = client.getUserMeta()
+                    result.success(
+                        mapOf(
+                            "schema" to meta.schema.mapValues { encodeAttributeSchema(it.value) },
+                            "flows" to mapOf(
+                                "attributeVerification" to meta.flows.attributeVerification?.let { mapOf("handle" to it.handle) }
+                            )
+                        )
+                    )
+                }
                 "updateUserProfile" -> {
                     @Suppress("UNCHECKED_CAST")
                     val payload = args["payload"] as? Map<String, Any?> ?: emptyMap()

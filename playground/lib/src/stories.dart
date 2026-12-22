@@ -332,20 +332,23 @@ final List<ComponentDef> componentDefs = [
     id: 'verifyAttribute',
     name: 'VerifyAttribute',
     category: 'Presentation',
-    defaults: const {
-      'attribute': 'email',
-      'flowHandle': AttributeVerification.defaultFlowHandle,
-    },
+    // An empty flowHandle starts the flow GET /users/me/meta names, or the shipped one.
+    defaults: const {'attribute': 'email', 'flowHandle': ''},
     controls: const [
       ControlDef.text('attribute'),
       ControlDef.text('flowHandle'),
     ],
     stories: const [
-      StoryDef('email', 'Email', preset: {'attribute': 'email'}),
+      StoryDef('email', 'Email', preset: {'attribute': 'email', 'flowHandle': ''}),
       StoryDef(
         'mobile',
         'Mobile number',
-        preset: {'attribute': 'mobile_number'},
+        preset: {'attribute': 'mobile_number', 'flowHandle': ''},
+      ),
+      StoryDef(
+        'namedFlow',
+        'Flow named by the app',
+        preset: {'attribute': 'email', 'flowHandle': AttributeVerification.defaultFlowHandle},
       ),
     ],
     build: (context, s) => _VerifyAttributeStory(
@@ -355,7 +358,7 @@ final List<ComponentDef> componentDefs = [
     code: (s) =>
         'VerifyAttribute(\n  key: ValueKey(${lit(s.text('attribute'))}),\n'
         '  attribute: ${lit(s.text('attribute'))},\n'
-        '${s.text('flowHandle') == AttributeVerification.defaultFlowHandle ? '' : '  flowHandle: ${lit(s.text('flowHandle'))},\n'}'
+        '${s.text('flowHandle').trim().isEmpty ? '' : '  flowHandle: ${lit(s.text('flowHandle'))},\n'}'
         '  onComplete: () {},\n  onDone: () {},\n  onCancel: () {},\n)',
   ),
   ComponentDef(
@@ -487,7 +490,7 @@ class _VerifyAttributeStoryState extends State<_VerifyAttributeStory> {
         alignment: Alignment.centerLeft,
         child: FilledButton(
           onPressed: () => setState(() => _started = true),
-          child: Text('Send a code to ${s.text('attribute')}'),
+          child: Text('Send a code or a link to ${s.text('attribute')}'),
         ),
       );
     }

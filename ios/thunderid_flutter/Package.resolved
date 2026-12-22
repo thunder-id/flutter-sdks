@@ -5,8 +5,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/thunder-id/ios-sdks.git",
       "state" : {
-        "revision" : "0348e4b0d6833176f728de3bfbefebf4836cf119",
-        "version" : "1.21.0"
+        "revision" : "4a10cb698e601213e20c864e7f57af2d21dcd398",
+        "version" : "1.23.0"
       }
     }
   ],

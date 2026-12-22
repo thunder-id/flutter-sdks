@@ -162,6 +162,7 @@ void main() {
             ),
         'getUserProfile': () => client.getUserProfile(),
         'getUserSchema': () => client.getUserSchema(),
+        'getUserMeta': () => client.getUserMeta(),
         'updateUserProfile': () => client.updateUserProfile(const {'email': 'ada@example.com'}),
         'updateUserCredentials': () => client.updateUserCredentials(newValue: 'x'),
         'verifyAttribute': () => client.verifyAttribute(attribute: 'email'),

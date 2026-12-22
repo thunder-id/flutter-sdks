@@ -303,10 +303,8 @@ ${s.story == 'connected' ? "UserDetails(userId: '${s.text('userId')}', deletable
       ControlDef.choice('attribute', ['email', 'mobile_number']),
       ControlDef.text('flowHandle'),
     ],
-    defaults: const {
-      'attribute': 'email',
-      'flowHandle': AttributeVerification.defaultFlowHandle,
-    },
+    // An empty flowHandle starts the flow GET /users/me/meta names, or the shipped one.
+    defaults: const {'attribute': 'email', 'flowHandle': ''},
     build: (context, s) => _themed(
       s,
       _CustomVerifyAttribute(
@@ -319,7 +317,8 @@ ${s.story == 'connected' ? "UserDetails(userId: '${s.text('userId')}', deletable
     code: (s) => '''
 ${s.story == 'connected' ? 'VerifyAttribute(onCancel: () => close(),' : 'BaseVerifyAttribute('}
   attribute: ${lit(s.text('attribute'))},
-  builder: (context, step) => Card(
+  onDone: () => close(),
+${s.text('flowHandle').trim().isEmpty ? '' : '  flowHandle: ${lit(s.text('flowHandle'))},\n'}  builder: (context, step) => Card(
     child: Column(children: [
       Text(step.title),
       if (step.destinationMessage != null) Text(step.destinationMessage!),
@@ -331,6 +330,8 @@ ${s.story == 'connected' ? 'VerifyAttribute(onCancel: () => close(),' : 'BaseVer
         FilledButton(onPressed: () => step.submit(step.submitActionId!), child: const Text('Verify')),
       if (step.resendActionId != null)
         TextButton(onPressed: () => step.resend(step.resendActionId!), child: const Text('Resend')),
+      // A link step has nothing to submit: Done re-reads the profile, then calls onDone.
+      if (step.isAwaitingLink) FilledButton(onPressed: step.done, child: const Text('Done')),
     ]),
   ),
 )''',
@@ -1257,7 +1258,7 @@ class _CustomVerifyAttributeState extends State<_CustomVerifyAttribute> {
         alignment: Alignment.centerLeft,
         child: FilledButton(
           onPressed: () => setState(() => _started = true),
-          child: Text('Send a code to ${s.text('attribute')}'),
+          child: Text('Send a code or a link to ${s.text('attribute')}'),
         ),
       );
     }
