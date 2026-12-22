@@ -68,6 +68,7 @@ const Map<String, String> thunderStringsTaIN = {
   'admin.common.status.active': 'செயலில்',
   'admin.common.status.locked': 'பூட்டப்பட்டது',
   'admin.common.status.suspended': 'இடைநிறுத்தப்பட்டது',
+  'admin.common.status.expired': 'காலாவதியானது',
   'admin.common.lifecycle.suspend': 'இடைநிறுத்து',
   'admin.common.lifecycle.unsuspend': 'இடைநிறுத்தத்தை நீக்கு',
   'admin.common.lifecycle.unlock': 'பூட்டை நீக்கு',
@@ -396,6 +397,16 @@ const Map<String, String> thunderStringsTaIN = {
   'admin.users.details.verification.sent_generic': 'சரிபார்ப்பு இணைப்பு அனுப்பப்பட்டது.',
   'admin.users.details.verification.error': 'சரிபார்ப்பு இணைப்பை அனுப்ப முடியவில்லை. மீண்டும் முயற்சிக்கவும்.',
   'admin.users.details.verification.load_error': 'சரிபார்ப்பு அமைப்புகளை ஏற்ற முடியவில்லை.',
+  'admin.users.details.credentials': 'நற்சான்றுகள்',
+  'admin.users.details.credentials.reset': 'மீட்டமைப்பு இணைப்பை அனுப்பு',
+  'admin.users.details.credentials.reset_confirm':
+      'புதிய {credential} அமைக்க {name} க்கு இணைப்பை அனுப்பவா? இணைப்பு அனுப்பப்பட்டவுடன் தற்போதைய {credential} வேலை செய்யாது.',
+  'admin.users.details.credentials.sent':
+      'மீட்டமைப்பு இணைப்பு அனுப்பப்பட்டது. பயனர் புதியதை அமைக்கும் வரை {credential} வேலை செய்யாது.',
+  'admin.users.details.credentials.error': 'மீட்டமைப்பு இணைப்பை அனுப்ப முடியவில்லை. மீண்டும் முயற்சிக்கவும்.',
+  'admin.users.details.credentials.held':
+      'கணக்கு இடைநிறுத்தப்பட்டிருக்கும்போது அல்லது காலாவதியாகியிருக்கும்போது மீட்டமைப்பு இணைப்பை அனுப்ப முடியாது.',
+  'admin.users.details.credentials.load_error': 'நற்சான்று மீட்டமைப்பு அமைப்புகளை ஏற்ற முடியவில்லை.',
   'admin.agents.kind.personal': 'தனிப்பட்ட',
   'admin.agents.details.kind': 'பிரிவு',
   'admin.agents.details.suspension.title': 'இடைநிறுத்தியவர்',

@@ -43,6 +43,7 @@ export 'src/api/management/sharing.dart';
 export 'src/api/management/thunderid_management_client.dart';
 export 'src/api/management/translations.dart';
 export 'src/api/management/user_attribute_verification.dart';
+export 'src/api/management/user_credential_reset.dart';
 export 'src/api/management/variables.dart';
 export 'src/components/account/active_sessions.dart';
 export 'src/components/account/change_credential.dart';

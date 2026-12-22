@@ -339,11 +339,16 @@ void main() {
       );
     });
 
-    test('reads the user type only while verification is on and reported', () {
-      expect(verificationUserTypeHandle(user(), attributeVerification: true), 'customer');
-      expect(verificationUserTypeHandle(user(), attributeVerification: false), isNull);
-      expect(verificationUserTypeHandle(user(verified: null), attributeVerification: true), isNull);
-      expect(verificationUserTypeHandle(null, attributeVerification: true), isNull);
+    test('reads the user type while verification is on and reported, or while the reset is on', () {
+      expect(detailsUserTypeHandle(user(), attributeVerification: true), 'customer');
+      expect(detailsUserTypeHandle(user(), attributeVerification: false), isNull);
+      expect(detailsUserTypeHandle(user(verified: null), attributeVerification: true), isNull);
+      expect(detailsUserTypeHandle(null, attributeVerification: true), isNull);
+      expect(
+        detailsUserTypeHandle(user(verified: null), attributeVerification: false, credentialReset: true),
+        'customer',
+      );
+      expect(detailsUserTypeHandle(null, attributeVerification: false, credentialReset: true), isNull);
     });
 
     test('names the configuration key of the administrator flow and the shared wire keys', () {

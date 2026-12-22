@@ -68,6 +68,7 @@ const Map<String, String> thunderStringsTeIN = {
   'admin.common.status.active': 'సక్రియం',
   'admin.common.status.locked': 'లాక్ చేయబడింది',
   'admin.common.status.suspended': 'నిలిపివేయబడింది',
+  'admin.common.status.expired': 'గడువు ముగిసింది',
   'admin.common.lifecycle.suspend': 'నిలిపివేయి',
   'admin.common.lifecycle.unsuspend': 'నిలిపివేతను తొలగించు',
   'admin.common.lifecycle.unlock': 'అన్‌లాక్ చేయి',
@@ -396,6 +397,15 @@ const Map<String, String> thunderStringsTeIN = {
   'admin.users.details.verification.sent_generic': 'ధృవీకరణ లింక్ పంపబడింది.',
   'admin.users.details.verification.error': 'ధృవీకరణ లింక్‌ను పంపలేకపోయాము. దయచేసి మళ్లీ ప్రయత్నించండి.',
   'admin.users.details.verification.load_error': 'ధృవీకరణ సెట్టింగ్‌లను లోడ్ చేయలేకపోయాము.',
+  'admin.users.details.credentials': 'ఆధారాలు',
+  'admin.users.details.credentials.reset': 'రీసెట్ లింక్ పంపండి',
+  'admin.users.details.credentials.reset_confirm':
+      'కొత్త {credential} సెట్ చేయడానికి {name}కి లింక్ పంపాలా? లింక్ పంపిన వెంటనే ప్రస్తుత {credential} పనిచేయదు.',
+  'admin.users.details.credentials.sent':
+      'రీసెట్ లింక్ పంపబడింది. వినియోగదారు కొత్తది సెట్ చేసే వరకు {credential} పనిచేయదు.',
+  'admin.users.details.credentials.error': 'రీసెట్ లింక్‌ను పంపడం సాధ్యం కాలేదు. దయచేసి మళ్లీ ప్రయత్నించండి.',
+  'admin.users.details.credentials.held': 'ఖాతా నిలిపివేయబడినప్పుడు లేదా గడువు ముగిసినప్పుడు రీసెట్ లింక్ పంపలేరు.',
+  'admin.users.details.credentials.load_error': 'ఆధారాల రీసెట్ సెట్టింగ్‌లను లోడ్ చేయడం సాధ్యం కాలేదు.',
   'admin.agents.kind.personal': 'వ్యక్తిగత',
   'admin.agents.details.kind': 'వర్గం',
   'admin.agents.details.suspension.title': 'నిలిపివేసినవారు',
