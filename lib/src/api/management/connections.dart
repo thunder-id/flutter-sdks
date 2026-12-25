@@ -21,9 +21,9 @@ import 'thunderid_management_client.dart';
 /// [ManagementEndpointKeys.connections] override, then `{baseUrl}/connections`.
 extension ConnectionOperations on ThunderIDManagementClient {
   /// Lists the connections: every one, paged and optionally narrowed to a [category] (such as
-  /// `identity-provider`), or only those of [type]. With [ouId], lists the connections that
-  /// organization unit owns followed by the ones shared into it, instead of every connection the
-  /// caller can see.
+  /// `identity-provider` or `credential-issuer`), or only those of [type]. With [ouId], lists the
+  /// connections that organization unit owns followed by the ones shared into it, instead of
+  /// every connection the caller can see.
   ///
   /// The server lists one type without paging, so with [type] the page holds every connection of
   /// that type and [limit], [offset], [category] and [ouId] are not sent.

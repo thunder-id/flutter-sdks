@@ -14,7 +14,7 @@ Map<String, List<String>> _readClaimValues(Object? value) {
 /// An OpenID4VP presentation definition: what the verifier asks a wallet to present.
 ///
 /// A listing returns each definition's `id`, `handle`, `ouId`, `ouHandle`, `name`, `vct` and
-/// `format` only; the claim lists, [claimValues] and the trusted issuer settings come with a
+/// `format` only; the claim lists, [claimValues], [trustedIssuers] and [canSignIn] come with a
 /// single definition.
 class PresentationDefinition {
   final String id;
@@ -41,8 +41,14 @@ class PresentationDefinition {
 
   /// The values each claim must hold, keyed by claim name.
   final Map<String, List<String>> claimValues;
-  final bool? enforceTrustedIssuer;
-  final List<String> trustedAuthorities;
+
+  /// The IDs of the `vc-issuer` connections the definition trusts; `null` in a listing.
+  final List<String>? trustedIssuers;
+
+  /// Whether holders can sign in with the definition: true when every trusted issuer shares one
+  /// subject claim and that claim is mandatory. The server computes it on every read; `null` in a
+  /// listing.
+  final bool? canSignIn;
 
   const PresentationDefinition({
     required this.id,
@@ -57,8 +63,8 @@ class PresentationDefinition {
     this.mandatoryClaims = const [],
     this.optionalClaims = const [],
     this.claimValues = const {},
-    this.enforceTrustedIssuer,
-    this.trustedAuthorities = const [],
+    this.trustedIssuers,
+    this.canSignIn,
   });
 
   factory PresentationDefinition.fromJson(Map<String, dynamic> json) => PresentationDefinition(
@@ -74,8 +80,8 @@ class PresentationDefinition {
         mandatoryClaims: readStringList(json, 'mandatoryClaims'),
         optionalClaims: readStringList(json, 'optionalClaims'),
         claimValues: _readClaimValues(json['claimValues']),
-        enforceTrustedIssuer: readOptionalBool(json, 'enforceTrustedIssuer'),
-        trustedAuthorities: readStringList(json, 'trustedAuthorities'),
+        trustedIssuers: json['trustedIssuers'] is List ? readStringList(json, 'trustedIssuers') : null,
+        canSignIn: readOptionalBool(json, 'canSignIn'),
       );
 }
 
@@ -85,6 +91,10 @@ class PresentationDefinitionRequest {
   final String handle;
   final String ouId;
   final String vct;
+
+  /// The IDs of the `vc-issuer` connections the definition trusts, 1 to 10. Each must be owned by
+  /// or shared into [ouId]. A presented credential is matched to one of them by its issuer.
+  final List<String> trustedIssuers;
   final String? name;
   final String? description;
 
@@ -94,13 +104,12 @@ class PresentationDefinitionRequest {
   final List<String>? mandatoryClaims;
   final List<String>? optionalClaims;
   final Map<String, List<String>>? claimValues;
-  final bool? enforceTrustedIssuer;
-  final List<String>? trustedAuthorities;
 
   const PresentationDefinitionRequest({
     required this.handle,
     required this.ouId,
     required this.vct,
+    required this.trustedIssuers,
     this.name,
     this.description,
     this.format,
@@ -108,14 +117,13 @@ class PresentationDefinitionRequest {
     this.mandatoryClaims,
     this.optionalClaims,
     this.claimValues,
-    this.enforceTrustedIssuer,
-    this.trustedAuthorities,
   });
 
   Map<String, dynamic> toJson() => {
         'handle': handle,
         'ouId': ouId,
         'vct': vct,
+        'trustedIssuers': trustedIssuers,
         if (name != null) 'name': name,
         if (description != null) 'description': description,
         if (format != null) 'format': format,
@@ -123,7 +131,5 @@ class PresentationDefinitionRequest {
         if (mandatoryClaims != null) 'mandatoryClaims': mandatoryClaims,
         if (optionalClaims != null) 'optionalClaims': optionalClaims,
         if (claimValues != null) 'claimValues': claimValues,
-        if (enforceTrustedIssuer != null) 'enforceTrustedIssuer': enforceTrustedIssuer,
-        if (trustedAuthorities != null) 'trustedAuthorities': trustedAuthorities,
       };
 }

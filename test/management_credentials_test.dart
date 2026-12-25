@@ -153,25 +153,23 @@ void main() {
       handle: 'age',
       ouId: 'ou-1',
       vct: 'urn:example:pid:1',
+      trustedIssuers: ['vci-1'],
       mandatoryClaims: ['birthdate'],
       optionalClaims: ['given_name'],
       claimValues: {
         'nationality': ['LK'],
       },
-      enforceTrustedIssuer: true,
-      trustedAuthorities: ['https://issuer.example.com'],
     );
     const payloadJson = {
       'handle': 'age',
       'ouId': 'ou-1',
       'vct': 'urn:example:pid:1',
+      'trustedIssuers': ['vci-1'],
       'mandatoryClaims': ['birthdate'],
       'optionalClaims': ['given_name'],
       'claimValues': {
         'nationality': ['LK'],
       },
-      'enforceTrustedIssuer': true,
-      'trustedAuthorities': ['https://issuer.example.com'],
     };
 
     runCases({
@@ -209,16 +207,28 @@ void main() {
 
     test('parses a definition', () async {
       final definition = await clientFor(
-        Recorder(body: {...payloadJson, 'id': 'pd-1', 'format': 'dc+sd-jwt', 'ouHandle': 'root'}),
+        Recorder(body: {...payloadJson, 'id': 'pd-1', 'format': 'dc+sd-jwt', 'ouHandle': 'root', 'canSignIn': false}),
       ).getPresentationDefinition('pd-1');
       expect(definition.id, 'pd-1');
       expect(definition.mandatoryClaims, ['birthdate']);
       expect(definition.claimValues, {
         'nationality': ['LK'],
       });
-      expect(definition.enforceTrustedIssuer, isTrue);
-      expect(definition.trustedAuthorities, ['https://issuer.example.com']);
+      expect(definition.trustedIssuers, ['vci-1']);
+      expect(definition.canSignIn, isFalse);
       expect(definition.requestedClaims, isEmpty);
+    });
+
+    test('lists definitions without the fields only a single one carries', () async {
+      final definitions = await clientFor(
+        Recorder(
+          body: const [
+            {'id': 'pd-1', 'handle': 'age', 'ouId': 'ou-1', 'vct': 'urn:example:pid:1', 'format': 'dc+sd-jwt'},
+          ],
+        ),
+      ).getPresentationDefinitions();
+      expect(definitions.single.trustedIssuers, isNull);
+      expect(definitions.single.canSignIn, isNull);
     });
 
     test('follows its endpoint override', () async {
