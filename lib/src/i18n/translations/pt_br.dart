@@ -68,6 +68,7 @@ const Map<String, String> thunderStringsPtBR = {
   'admin.common.status.active': 'Ativo',
   'admin.common.status.locked': 'Bloqueado',
   'admin.common.status.suspended': 'Suspenso',
+  'admin.common.status.expired': 'Expirado',
   'admin.common.lifecycle.suspend': 'Suspender',
   'admin.common.lifecycle.unsuspend': 'Remover suspensão',
   'admin.common.lifecycle.unlock': 'Desbloquear',
@@ -396,6 +397,17 @@ const Map<String, String> thunderStringsPtBR = {
   'admin.users.details.verification.sent_generic': 'Link de verificação enviado.',
   'admin.users.details.verification.error': 'Não foi possível enviar o link de verificação. Tente novamente.',
   'admin.users.details.verification.load_error': 'Não foi possível carregar as configurações de verificação.',
+  'admin.users.details.credentials': 'Credenciais',
+  'admin.users.details.credentials.reset': 'Enviar link de redefinição',
+  'admin.users.details.credentials.reset_confirm':
+      'Enviar a {name} um link de redefinição para {credential}? O valor atual deixa de funcionar assim que o link é enviado.',
+  'admin.users.details.credentials.sent':
+      'Link de redefinição enviado para {credential}. O valor atual não funciona até que o usuário defina um novo.',
+  'admin.users.details.credentials.error': 'Não foi possível enviar o link de redefinição. Tente novamente.',
+  'admin.users.details.credentials.held':
+      'Não é possível enviar um link de redefinição enquanto a conta estiver suspensa ou expirada.',
+  'admin.users.details.credentials.load_error':
+      'Não foi possível carregar as configurações de redefinição de credenciais.',
   'admin.agents.kind.personal': 'Pessoal',
   'admin.agents.details.kind': 'Categoria',
   'admin.agents.details.suspension.title': 'Suspenso por',

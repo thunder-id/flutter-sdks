@@ -68,6 +68,7 @@ const Map<String, String> thunderStringsJaJP = {
   'admin.common.status.active': '有効',
   'admin.common.status.locked': 'ロック中',
   'admin.common.status.suspended': '停止中',
+  'admin.common.status.expired': '期限切れ',
   'admin.common.lifecycle.suspend': '停止',
   'admin.common.lifecycle.unsuspend': '停止を解除',
   'admin.common.lifecycle.unlock': 'ロックを解除',
@@ -396,6 +397,15 @@ const Map<String, String> thunderStringsJaJP = {
   'admin.users.details.verification.sent_generic': '確認リンクを送信しました。',
   'admin.users.details.verification.error': '確認リンクを送信できませんでした。もう一度お試しください。',
   'admin.users.details.verification.load_error': '確認の設定を読み込めませんでした。',
+  'admin.users.details.credentials': '認証情報',
+  'admin.users.details.credentials.reset': 'リセットリンクを送信',
+  'admin.users.details.credentials.reset_confirm':
+      '{name} に新しい{credential}を設定するリンクを送信しますか？リンクを送信した時点で、現在の{credential}は使用できなくなります。',
+  'admin.users.details.credentials.sent':
+      'リセットリンクを送信しました。ユーザーが新しく設定するまで、{credential}は使用できません。',
+  'admin.users.details.credentials.error': 'リセットリンクを送信できませんでした。もう一度お試しください。',
+  'admin.users.details.credentials.held': 'アカウントが停止中または期限切れの間は、リセットリンクを送信できません。',
+  'admin.users.details.credentials.load_error': '認証情報リセットの設定を読み込めませんでした。',
   'admin.agents.kind.personal': '個人用',
   'admin.agents.details.kind': '種類',
   'admin.agents.details.suspension.title': '停止元',

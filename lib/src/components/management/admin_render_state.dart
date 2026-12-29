@@ -421,6 +421,23 @@ class UserDetailsState {
   /// What the last sent verification link reported, such as its masked destination.
   final UserAttributeVerificationResult? sentVerification;
 
+  /// The credentials a reset link can be sent for. Empty when sending is not allowed,
+  /// including for read-only users.
+  final List<String> resettableCredentials;
+
+  /// Whether a reset link cannot be sent now, because the account is suspended or expired.
+  final bool credentialResetHeld;
+
+  /// Sends the user a link to set a new value for one of [resettableCredentials]; other names are
+  /// ignored. The current value stops working once the link is sent, so a custom UI must ask for
+  /// confirmation first. `null` when sending is not allowed, while the reset is held, and while
+  /// saving or sending.
+  final ValueChanged<String>? onSendCredentialReset;
+  final bool isSendingCredentialReset;
+
+  /// The credential the last reset link was sent for.
+  final String? sentCredentialReset;
+
   const UserDetailsState({
     required this.user,
     required this.displayName,
@@ -441,6 +458,11 @@ class UserDetailsState {
     this.onSendVerification,
     this.isSendingVerification = false,
     this.sentVerification,
+    this.resettableCredentials = const [],
+    this.credentialResetHeld = false,
+    this.onSendCredentialReset,
+    this.isSendingCredentialReset = false,
+    this.sentCredentialReset,
   });
 }
 

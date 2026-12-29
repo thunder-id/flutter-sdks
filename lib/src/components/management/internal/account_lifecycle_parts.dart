@@ -27,6 +27,7 @@ String accessStatusLabel(AdminContext ac, String status) => switch (status) {
       AccessStatusValue.active => ac.t('admin.common.status.active'),
       AccessStatusValue.locked => ac.t('admin.common.status.locked'),
       AccessStatusValue.suspended => ac.t('admin.common.status.suspended'),
+      AccessStatusValue.expired => ac.t('admin.common.status.expired'),
       _ => status,
     };
 
@@ -223,10 +224,11 @@ class AdminLifecycleBinding {
       toManagementErrorMessage(ac.t, mutation.error, 'admin.common.lifecycle.error') ??
       toManagementErrorMessage(ac.t, flows.error, 'admin.common.lifecycle.load_error');
 
+  /// Runs an action against [subject] and completes when it answers.
+  Future<AccountLifecycleResult?> start(String subject, AccountLifecycleAction action, String? operatorNote) =>
+      mutation.mutate((subject: subject, action: action, operatorNote: operatorNote));
+
   /// Runs an action against [subject]. `null` while the actions are off.
-  AccountLifecycleCallback? handler(String subject) => enabled
-      ? (action, operatorNote) => unawaited(
-            mutation.mutate((subject: subject, action: action, operatorNote: operatorNote)),
-          )
-      : null;
+  AccountLifecycleCallback? handler(String subject) =>
+      enabled ? (action, operatorNote) => unawaited(start(subject, action, operatorNote)) : null;
 }

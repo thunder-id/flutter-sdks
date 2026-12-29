@@ -230,7 +230,14 @@ void main() {
         }
         if (def.id == 'customUserDetails' && story.id == 'base') {
           expect(find.text('username: ada'), findsOneWidget);
-          expect(find.textContaining('password'), findsNothing);
+          expect(find.textContaining('never shown'), findsNothing, reason: 'a credential value is not an attribute');
+          await tester.tap(find.text('Send reset link'));
+          await tester.pumpAndSettle();
+          expect(actions, isEmpty, reason: 'the custom UI asks for confirmation first');
+          await tester.tap(find.text('Send'));
+          await tester.pumpAndSettle();
+          expect(actions, ['onSendCredentialReset: password']);
+          expect(find.text('Reset link sent for password'), findsOneWidget);
         }
       });
     }
