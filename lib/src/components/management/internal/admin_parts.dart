@@ -41,7 +41,7 @@ class AdminSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = ac.colors;
-    final hasHeader = (title?.isNotEmpty ?? false) || actions.isNotEmpty;
+    final hasHeader = (title?.isNotEmpty ?? false) || (description?.isNotEmpty ?? false) || actions.isNotEmpty;
     return Semantics(
       identifier: 'thunderid-admin-$block',
       container: true,
